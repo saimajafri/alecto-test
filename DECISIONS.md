@@ -41,6 +41,7 @@ Running log of product and design decisions made during the exercise.
 - **[15:02] Host gets toasts, in the lobby only**: "X joined / X left" appears for the host while waiting, and the lobby says "everyone else has left" if they all go. Rejected for now: toasts for every player mid-game.
 - **[15:06] Targets above your own fleet on the play screen**: in testing, "Your turn" sat above your own board, which you can't shoot, while the boards you can shoot were below the fold. Opponent boards now come first and are highlighted with "tap to shoot" on your turn; your fleet moves beside (wide screens) or below them. Rejected: tabs between boards (hides what everyone else is doing).
 - **[15:09] Board grid adapts to opponent count; your fleet is a sticky right column**: 1 opponent gets one big board, 2-3 go two across, 4-5 go three across (two rows), and your fleet stays in view while you scroll on wide screens. This is how card and board apps usually do it: a table of opponents plus your own hand pinned. Rejected: one enlarged "focus" board with a strip of thumbnails (more code, and hides the other boards).
+- **[15:14] One cue per meaning on opponent boards**: whoever is aiming gets a pulsing magenta glow and a bouncing "🎯 aiming…" badge; orange only means "tap this board to shoot". The old yellow/orange pair was confusing. Boards go two across until very wide screens, so tablets get bigger cells. Animation is off for reduced-motion users.
 
 ## Deferred / out of scope
 
@@ -49,3 +50,4 @@ Running log of product and design decisions made during the exercise.
 - Joining after the game has started - see lobby decision above.
 - Handling players who disconnect after Start (placing or playing) - the game would wait on them; would need a skip/forfeit timer.
 - Warn players before they close the tab mid-game (browser leave-confirmation prompt) - tracked as a consideration, not built yet. Browsers only show a generic message, it never fires reliably on mobile, and it should not appear in the lobby or after the game ends.
+- Mini view of your own fleet pinned to a fixed corner or top bar (tap to expand), to free space for boards on tablets - cut after 15:10 as a new feature; today your fleet is a right column on wide screens and sits below the targets on narrower ones.

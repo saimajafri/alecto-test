@@ -16,3 +16,24 @@ body {
   @apply min-h-screen bg-gradient-to-b from-sky-200 via-sky-100 to-cyan-50 text-slate-900 antialiased;
   font-family: "Trebuchet MS", "Comic Sans MS", system-ui, sans-serif;
 }
+
+/* The board of whoever is aiming right now. */
+@keyframes aim-glow {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgb(217 70 239 / 0.6);
+  }
+  50% {
+    box-shadow: 0 0 0 14px rgb(217 70 239 / 0);
+  }
+}
+
+.aiming {
+  animation: aim-glow 1.4s ease-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .aiming {
+    animation: none;
+  }
+}

@@ -41,7 +41,7 @@ export function PlayScreen({ view, busy, onFire }: Props) {
       )}
 
       {/* Targets come first: they are what you tap on your turn. */}
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,1fr)]">
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,1fr)]">
         <div className={`grid gap-4 ${gridClass(view.opponents.length)}`}>
           {view.opponents.map((opponent) => (
             <OpponentPanel
@@ -54,7 +54,7 @@ export function PlayScreen({ view, busy, onFire }: Props) {
           ))}
         </div>
 
-        <div className="lg:sticky lg:top-4 lg:self-start">
+        <div className="xl:sticky xl:top-4 xl:self-start">
           <Panel>
             <h2 className="mb-2 text-xl font-bold">Your fleet {out && '💀'}</h2>
             <Board size={config.boardSize} title="Your fleet" cell={ownCell} />
@@ -73,7 +73,7 @@ export function PlayScreen({ view, busy, onFire }: Props) {
 function gridClass(opponents: number): string {
   if (opponents === 1) return 'mx-auto w-full max-w-xl'
   if (opponents <= 3) return 'sm:grid-cols-2'
-  return 'sm:grid-cols-2 xl:grid-cols-3'
+  return 'sm:grid-cols-2 2xl:grid-cols-3'
 }
 
 function OpponentPanel({
@@ -98,16 +98,21 @@ function OpponentPanel({
     }
     return { kind: shot ? 'miss' : 'water', last }
   }
-  const myTurn = view.turnPlayer === opponent.player
+  // Two separate signals: the aimer glows and bounces; orange means "tap me".
+  const aiming = view.turnPlayer === opponent.player && !opponent.eliminated
   return (
     <div
-      className={`rounded-3xl border-4 p-2 shadow-lg ${seat(opponent.player).soft} ${disabled ? (myTurn ? 'border-yellow-400' : 'border-white') : 'border-orange-400'} ${opponent.eliminated ? 'opacity-50 grayscale' : ''}`}
+      className={`rounded-3xl border-4 p-2 shadow-lg ${seat(opponent.player).soft} ${aiming ? 'aiming border-fuchsia-500' : disabled ? 'border-white' : 'border-orange-400'} ${opponent.eliminated ? 'opacity-50 grayscale' : ''}`}
     >
       <h2 className="mb-2 text-lg font-bold">
         {playerName(opponent.player)}
         {opponent.eliminated && ' 💀 out!'}
-        {myTurn && !opponent.eliminated && ' 👈 their turn'}
         {!disabled && ' 🎯 tap to shoot'}
+        {aiming && (
+          <span className="ml-2 inline-block animate-bounce rounded-full bg-fuchsia-500 px-3 py-1 text-base text-white">
+            🎯 aiming…
+          </span>
+        )}
       </h2>
       <Board
         size={view.config.boardSize}
