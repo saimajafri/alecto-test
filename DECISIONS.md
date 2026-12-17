@@ -37,3 +37,4 @@
 - **Mini view of your own fleet pinned to a corner**: cut after 15:10 as a new feature, to free space on tablets.
 - **Host can see every friend's private link**: needed for sharing, but the host could open one and see that player's fleet. A fix would be claiming a seat on first open.
 - **Dropped players cannot rejoin**: someone dropped at Start (for example a sleeping phone) is out, and there is no "away" warning or host handover.
+- **Sound and celebrations**: there are colours, animation and clear turn cues, but no sound and no hit, sink or win celebration (sound effects, confetti). Likely the biggest remaining boost to "fun" for 7-year-olds, so the first next improvement after the gaps above.
