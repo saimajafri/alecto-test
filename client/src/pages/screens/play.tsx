@@ -40,14 +40,11 @@ export function PlayScreen({ view, busy, onFire }: Props) {
         </p>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-        <Panel>
-          <h2 className="mb-2 text-xl font-bold">Your fleet {out && '💀'}</h2>
-          <Board size={config.boardSize} title="Your fleet" cell={ownCell} />
-          <FleetStatus fleet={config.fleet} sunk={sunkOwn.map((s) => s.name)} />
-        </Panel>
-
-        <div className="grid gap-4 sm:grid-cols-2">
+      {/* Targets come first: they are what you tap on your turn. */}
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <div
+          className={`grid gap-4 ${view.opponents.length > 1 ? 'sm:grid-cols-2' : 'mx-auto w-full max-w-xl'}`}
+        >
           {view.opponents.map((opponent) => (
             <OpponentPanel
               key={opponent.player}
@@ -58,6 +55,12 @@ export function PlayScreen({ view, busy, onFire }: Props) {
             />
           ))}
         </div>
+
+        <Panel>
+          <h2 className="mb-2 text-xl font-bold">Your fleet {out && '💀'}</h2>
+          <Board size={config.boardSize} title="Your fleet" cell={ownCell} />
+          <FleetStatus fleet={config.fleet} sunk={sunkOwn.map((s) => s.name)} />
+        </Panel>
       </div>
     </div>
   )
@@ -88,12 +91,13 @@ function OpponentPanel({
   const myTurn = view.turnPlayer === opponent.player
   return (
     <div
-      className={`rounded-3xl border-4 p-3 shadow-lg ${seat(opponent.player).soft} ${myTurn ? 'border-yellow-400' : 'border-white'} ${opponent.eliminated ? 'opacity-50 grayscale' : ''}`}
+      className={`rounded-3xl border-4 p-3 shadow-lg ${seat(opponent.player).soft} ${disabled ? (myTurn ? 'border-yellow-400' : 'border-white') : 'border-orange-400'} ${opponent.eliminated ? 'opacity-50 grayscale' : ''}`}
     >
       <h2 className="mb-2 text-lg font-bold">
         {playerName(opponent.player)}
         {opponent.eliminated && ' 💀 out!'}
         {myTurn && !opponent.eliminated && ' 👈 their turn'}
+        {!disabled && ' 🎯 tap to shoot'}
       </h2>
       <Board
         size={view.config.boardSize}
@@ -117,7 +121,7 @@ function headline(view: GameResponse): string {
     return `You're out! 💀 Watch ${playerName(view.turnPlayer)} play…`
   }
   return view.yourTurn
-    ? 'Your turn! Pick a square to shoot 🎯'
+    ? "Your turn! Tap a square on a friend's board 🎯"
     : `${playerName(view.turnPlayer)} is aiming…`
 }
 
