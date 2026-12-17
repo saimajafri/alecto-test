@@ -125,6 +125,25 @@ describe('starting', () => {
     expect((await get(game.id, host)).body.canStart).toBe(true)
   })
 
+  it('takes a player offline the moment they leave, and back on return', async () => {
+    const game = await createGame()
+    const [host, guest] = game.players.map((p) => p.token)
+    await get(game.id, host)
+    await get(game.id, guest)
+    expect((await get(game.id, host)).body.canStart).toBe(true)
+
+    const left = await app.request(`/api/games/${game.id}/leave?p=${guest}`, {
+      method: 'POST',
+    })
+    expect(left.status).toBe(204)
+    const view = (await get(game.id, host)).body
+    expect(view.canStart).toBe(false)
+    expect(view.players[1].online).toBe(false)
+
+    await get(game.id, guest)
+    expect((await get(game.id, host)).body.canStart).toBe(true)
+  })
+
   it('closes unopened links once the game has started', async () => {
     const { id, all } = await startedGame(2)
     const late = await app.request(`/api/games/${id}?p=${all[4]}`)

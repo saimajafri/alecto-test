@@ -11,12 +11,18 @@ interface Props {
 
 export function WaitingScreen({ view, busy, onStart }: Props) {
   const joined = view.players.filter((p) => p.joined && p.online).length
+  const everyoneLeft =
+    view.isHost &&
+    joined === 1 &&
+    view.players.some((p) => p.index !== view.you && p.joined)
   return (
     <div className="flex flex-col gap-4">
-      <Banner>
-        {view.isHost
-          ? `${joined} ${joined === 1 ? 'player is' : 'players are'} here. Press Start when your friends are in!`
-          : 'Waiting for the host to start the game…'}
+      <Banner tone={everyoneLeft ? 'bad' : 'neutral'}>
+        {everyoneLeft
+          ? 'Uh oh, everyone else has left 😢 Send a link to bring friends back!'
+          : view.isHost
+            ? `${joined} ${joined === 1 ? 'player is' : 'players are'} here. Press Start when your friends are in!`
+            : 'Waiting for the host to start the game…'}
       </Banner>
 
       <Panel>

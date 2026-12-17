@@ -1,4 +1,6 @@
+import { Toasts } from '../components/toast'
 import { useGame } from '../hooks/use-game'
+import { usePresenceToasts } from '../hooks/use-presence-toasts'
 import { playerName } from '../lib/format'
 import { PlacementScreen } from './screens/placement'
 import { PlayScreen } from './screens/play'
@@ -7,6 +9,7 @@ import { WaitingScreen } from './screens/waiting'
 
 export function GamePage({ id, token }: { id: string; token: string }) {
   const { view, error, busy, place, fire, start } = useGame(id, token)
+  const toasts = usePresenceToasts(view)
 
   if (view === null) {
     return (
@@ -26,6 +29,8 @@ export function GamePage({ id, token }: { id: string; token: string }) {
           </span>
         </h1>
       </header>
+
+      <Toasts toasts={toasts} />
 
       {error && (
         <p

@@ -15,8 +15,11 @@ import type { GameState } from './game/types'
 import { viewFor } from './game/view'
 import type { Store } from './store'
 
-/** A player counts as present if their page contacted us this recently. */
-const ONLINE_MS = 10_000
+/**
+ * Backstop for crashes and sleeping phones, which cannot say goodbye.
+ * A closing page tells us itself through /leave.
+ */
+const ONLINE_MS = 30_000
 
 export interface AppDeps {
   store: Store
@@ -148,6 +151,14 @@ export function createApp({
       store.saveGame(state, now())
     }
     return c.json(respond(state, player))
+  })
+
+  // Sent by the browser as the page closes (sendBeacon), so the host sees
+  // the player go at once. Their next request brings them back.
+  app.post('/api/games/:id/leave', (c) => {
+    const { state, player } = authenticate(c.req.param('id'), c.req.query('p'))
+    lastSeen.delete(state.players[player].token)
+    return c.body(null, 204)
   })
 
   app.post('/api/games/:id/start', (c) => {

@@ -37,6 +37,8 @@ Running log of product and design decisions made during the exercise.
 - **[14:37] A cell can only be shot once per board, by anyone**: keeps shared-damage rules simple and stops wasted turns.
 - **[14:37] Views carry only revealed information**: other players appear as shots plus fully-sunk ships. Fleets and tokens never leave the server (tested).
 - **[14:50] Presence = last request within 10s, kept in memory**: the page already polls every second, so any request counts as a heartbeat. Start needs 2+ present players and drops anyone who has left. Rejected: persisting presence in SQLite (writes every poll, and stale after a restart) and WebSockets (bigger change). 10s, not 2-3s, because background tabs throttle timers.
+- **[15:02] Instant leave signal plus a 30s backstop**: a closing page sends `sendBeacon` to `/leave`, so the host sees it within about a second, and a refresh heals on the next poll. The heartbeat timeout moves from 10s to 30s and only covers crashes and sleeping phones. Rejected: a short timeout alone (drops phones that merely switch apps).
+- **[15:02] Host gets toasts, in the lobby only**: "X joined / X left" appears for the host while waiting, and the lobby says "everyone else has left" if they all go. Rejected for now: toasts for every player mid-game.
 
 ## Deferred / out of scope
 
@@ -44,3 +46,4 @@ Running log of product and design decisions made during the exercise.
 - Per-player stats and the two-pane dev page - not needed for the thin slice.
 - Joining after the game has started - see lobby decision above.
 - Handling players who disconnect after Start (placing or playing) - the game would wait on them; would need a skip/forfeit timer.
+- Warn players before they close the tab mid-game (browser leave-confirmation prompt) - tracked as a consideration, not built yet. Browsers only show a generic message, it never fires reliably on mobile, and it should not appear in the lobby or after the game ends.

@@ -35,6 +35,8 @@ function gameUrl(id: string, token: string, action = '') {
 }
 
 export const api = {
+  leaveUrl: (id: string, token: string) => gameUrl(id, token, '/leave'),
+
   createGame: () =>
     request<CreateGameResponse>('/api/games', { method: 'POST' }),
 

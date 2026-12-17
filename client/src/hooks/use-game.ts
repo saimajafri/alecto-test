@@ -34,6 +34,13 @@ export function useGame(id: string, token: string) {
     }
   }, [id, token])
 
+  // Tell the server as the page closes so the host sees us go straight away.
+  useEffect(() => {
+    const leave = () => navigator.sendBeacon(api.leaveUrl(id, token))
+    window.addEventListener('pagehide', leave)
+    return () => window.removeEventListener('pagehide', leave)
+  }, [id, token])
+
   const run = useCallback(async <T>(action: () => Promise<T>) => {
     inFlight.current = true
     setBusy(true)
