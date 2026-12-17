@@ -55,6 +55,7 @@ export function createGame(params: CreateGameParams): GameState {
 export type GameEvent =
   | { type: 'join'; player: PlayerIndex }
   | { type: 'start'; player: PlayerIndex; online: readonly PlayerIndex[] }
+  | { type: 'skip'; player: PlayerIndex }
   | { type: 'place'; player: PlayerIndex; placements: Placement[] }
   | {
       type: 'fire'
@@ -105,6 +106,8 @@ export function applyEvent(
       return join(next, event.player)
     case 'start':
       return start(next, event.player, event.online)
+    case 'skip':
+      return skip(next, event.player)
     case 'place':
       return place(next, event.player, event.placements, now)
     case 'fire':
@@ -147,6 +150,16 @@ function start(
     .map((p) => p.token)
   state.players = joined
   state.phase = 'placing'
+  return state
+}
+
+/** Pass the turn of a player who has gone away, so the others can carry on. */
+function skip(state: GameState, player: PlayerIndex): GameState {
+  if (state.phase !== 'playing' || state.turnPlayer !== player) {
+    throw new GameError('wrong_phase', 'That player is not the one to move')
+  }
+  state.turnPlayer = nextAlive(state, player)
+  state.turn += 1
   return state
 }
 

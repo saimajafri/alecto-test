@@ -187,3 +187,23 @@ describe('elimination', () => {
     expect(state.turnPlayer).toBe(1)
   })
 })
+
+describe('skipping an absent player', () => {
+  it('passes the turn of the player to move, and nobody else', () => {
+    let state = gameInPlay(3)
+    expect(() => applyEvent(state, { type: 'skip', player: 1 }, 5)).toThrow(
+      GameError,
+    )
+    state = applyEvent(state, { type: 'skip', player: 0 }, 5)
+    expect(state.turnPlayer).toBe(1)
+    expect(state.shots).toHaveLength(0)
+  })
+
+  it('skips over eliminated players too', () => {
+    let state = sinkFleet(gameInPlay(3), 0, 1)
+    state = passTurn(state, 2)
+    expect(state.turnPlayer).toBe(0)
+    state = applyEvent(state, { type: 'skip', player: 0 }, 9)
+    expect(state.turnPlayer).toBe(2)
+  })
+})

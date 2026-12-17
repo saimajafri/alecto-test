@@ -21,6 +21,9 @@ import type { Store } from './store'
  */
 const ONLINE_MS = 30_000
 
+/** How long someone must be gone before their turn is skipped, so a refresh costs nothing. */
+const SKIP_AFTER_MS = 10_000
+
 export interface AppDeps {
   store: Store
   now?: () => number
@@ -70,6 +73,24 @@ export function createApp({
         ? [i]
         : [],
     )
+  }
+
+  /** True once a player we have seen before has been offline for SKIP_AFTER_MS. */
+  function hasGoneAway(token: string): boolean {
+    const seen = lastSeen.get(token)
+    return seen !== undefined && now() - seen - ONLINE_MS >= SKIP_AFTER_MS
+  }
+
+  /** Pass the turn on from players who have gone away (at most one lap). */
+  function skipAbsent(state: GameState): GameState {
+    let next = state
+    for (let i = 0; i < state.players.length; i++) {
+      const mover = next.players[next.turnPlayer]
+      if (next.phase !== 'playing' || !hasGoneAway(mover.token)) break
+      next = applyEvent(next, { type: 'skip', player: next.turnPlayer }, now())
+    }
+    if (next !== state) store.saveGame(next, now())
+    return next
   }
 
   /** Look up the game and work out which player the caller is. */
@@ -150,6 +171,7 @@ export function createApp({
       state = applyEvent(state, { type: 'join', player }, now())
       store.saveGame(state, now())
     }
+    state = skipAbsent(state)
     return c.json(respond(state, player))
   })
 
@@ -157,7 +179,8 @@ export function createApp({
   // the player go at once. Their next request brings them back.
   app.post('/api/games/:id/leave', (c) => {
     const { state, player } = authenticate(c.req.param('id'), c.req.query('p'))
-    lastSeen.delete(state.players[player].token)
+    // Offline from now on; after SKIP_AFTER_MS their turns are skipped too.
+    lastSeen.set(state.players[player].token, now() - ONLINE_MS - 1)
     return c.body(null, 204)
   })
 

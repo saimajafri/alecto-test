@@ -247,3 +247,31 @@ describe('firing', () => {
     expect(view.opponents.every((o) => !('fleet' in o))).toBe(true)
   })
 })
+
+describe('players who leave mid-game', () => {
+  it('skips their turn after a short wait, but not straight away', async () => {
+    const { id, tokens } = await startedGame(3)
+    await post(id, tokens[0], 'fire', { targetPlayer: 2, row: 9, col: 9 })
+    // It is now player 1's turn, and player 1 closes their browser.
+    await app.request(`/api/games/${id}/leave?p=${tokens[1]}`, {
+      method: 'POST',
+    })
+    expect((await get(id, tokens[0])).body.turnPlayer).toBe(1)
+
+    clock += 11_000
+    const view = (await get(id, tokens[0])).body
+    expect(view.turnPlayer).toBe(2)
+    expect(view.status).toBe('their_turn')
+  })
+
+  it('lets them back in when they return', async () => {
+    const { id, tokens } = await startedGame(3)
+    await app.request(`/api/games/${id}/leave?p=${tokens[1]}`, {
+      method: 'POST',
+    })
+    clock += 11_000
+    await get(id, tokens[1])
+    await post(id, tokens[0], 'fire', { targetPlayer: 2, row: 9, col: 9 })
+    expect((await get(id, tokens[0])).body.turnPlayer).toBe(1)
+  })
+})

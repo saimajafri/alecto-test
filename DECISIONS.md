@@ -26,12 +26,13 @@
 - **[14:37] Views carry only revealed information**: other players appear as shots plus fully sunk ships, and fleets and tokens never leave the server (tested).
 - **[15:02] Presence is in-memory, with an instant leave signal**: every request, including the 1s poll, refreshes a last-seen time. A closing page sends `sendBeacon` to `/leave`, so the host sees it within about a second, and a refresh heals on the next poll. A 30s timeout is only the backstop for crashes and sleeping phones. Rejected: persisting presence in SQLite (a write per poll, stale after restart), WebSockets (bigger change), and a short timeout alone (drops phones that merely switch apps).
 - **[15:19] Read the request body before loading the game**: loading first let two simultaneous requests (six players pressing Ready) overwrite each other's save and lose a fleet. Reading first means load, apply and save happen with no await between them. Rejected: version checks or transactions (heavier, unnecessary with a single synchronous store).
+- **[15:22] Skip the turn of a player who has been gone for 10s**: found in testing, the game stalled when it reached someone who had left. The server passes their turn on (on the next poll), and they rejoin the rotation if they come back. The 10s wait means a page refresh costs nothing. Rejected: eliminating them (unfair if they return) and a longer wait (kids would sit watching a frozen game).
 
 ## Deferred / out of scope
 
 - **Rematch and series scores**: cut to reach a working N-player game first. This was an existing feature, so it's a regression to revisit first.
 - **Per-player live stats and the two-pane "play both sides" page**: not needed for the thin slice. Stats still show on the end screen. Test with several tabs instead.
-- **Disconnects after Start**: the game would wait on the missing player. It needs a skip or forfeit timer.
+- **Disconnects during placement**: a player who leaves before confirming their fleet still stalls the start. Turns are skipped once play begins, but placement has no timeout.
 - **Leave-confirmation prompt mid-game**: tracked, not built. Browsers show only a generic message, and it's unreliable on mobile.
 - **Mini view of your own fleet pinned to a corner**: cut after 15:10 as a new feature, to free space on tablets.
 - **Host can see every friend's private link**: needed for sharing, but the host could open one and see that player's fleet. A fix would be claiming a seat on first open.
