@@ -41,10 +41,8 @@ export function PlayScreen({ view, busy, onFire }: Props) {
       )}
 
       {/* Targets come first: they are what you tap on your turn. */}
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <div
-          className={`grid gap-4 ${view.opponents.length > 1 ? 'sm:grid-cols-2' : 'mx-auto w-full max-w-xl'}`}
-        >
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,1fr)]">
+        <div className={`grid gap-4 ${gridClass(view.opponents.length)}`}>
           {view.opponents.map((opponent) => (
             <OpponentPanel
               key={opponent.player}
@@ -56,14 +54,26 @@ export function PlayScreen({ view, busy, onFire }: Props) {
           ))}
         </div>
 
-        <Panel>
-          <h2 className="mb-2 text-xl font-bold">Your fleet {out && '💀'}</h2>
-          <Board size={config.boardSize} title="Your fleet" cell={ownCell} />
-          <FleetStatus fleet={config.fleet} sunk={sunkOwn.map((s) => s.name)} />
-        </Panel>
+        <div className="lg:sticky lg:top-4 lg:self-start">
+          <Panel>
+            <h2 className="mb-2 text-xl font-bold">Your fleet {out && '💀'}</h2>
+            <Board size={config.boardSize} title="Your fleet" cell={ownCell} />
+            <FleetStatus
+              fleet={config.fleet}
+              sunk={sunkOwn.map((s) => s.name)}
+            />
+          </Panel>
+        </div>
       </div>
     </div>
   )
+}
+
+/** One big board for 1 opponent, two across for 2-3, three across for 4-5. */
+function gridClass(opponents: number): string {
+  if (opponents === 1) return 'mx-auto w-full max-w-xl'
+  if (opponents <= 3) return 'sm:grid-cols-2'
+  return 'sm:grid-cols-2 xl:grid-cols-3'
 }
 
 function OpponentPanel({
@@ -91,7 +101,7 @@ function OpponentPanel({
   const myTurn = view.turnPlayer === opponent.player
   return (
     <div
-      className={`rounded-3xl border-4 p-3 shadow-lg ${seat(opponent.player).soft} ${disabled ? (myTurn ? 'border-yellow-400' : 'border-white') : 'border-orange-400'} ${opponent.eliminated ? 'opacity-50 grayscale' : ''}`}
+      className={`rounded-3xl border-4 p-2 shadow-lg ${seat(opponent.player).soft} ${disabled ? (myTurn ? 'border-yellow-400' : 'border-white') : 'border-orange-400'} ${opponent.eliminated ? 'opacity-50 grayscale' : ''}`}
     >
       <h2 className="mb-2 text-lg font-bold">
         {playerName(opponent.player)}

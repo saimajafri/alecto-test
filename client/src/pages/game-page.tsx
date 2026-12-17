@@ -20,7 +20,7 @@ export function GamePage({ id, token }: { id: string; token: string }) {
   }
 
   return (
-    <main className="mx-auto flex max-w-6xl flex-col gap-4 p-4">
+    <main className="mx-auto flex max-w-7xl flex-col gap-4 p-4">
       <header className="flex items-baseline justify-between">
         <h1 className="text-2xl font-extrabold text-sky-900">
           🚢 Battleships{' '}

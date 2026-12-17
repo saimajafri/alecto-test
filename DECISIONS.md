@@ -40,6 +40,7 @@ Running log of product and design decisions made during the exercise.
 - **[15:02] Instant leave signal plus a 30s backstop**: a closing page sends `sendBeacon` to `/leave`, so the host sees it within about a second, and a refresh heals on the next poll. The heartbeat timeout moves from 10s to 30s and only covers crashes and sleeping phones. Rejected: a short timeout alone (drops phones that merely switch apps).
 - **[15:02] Host gets toasts, in the lobby only**: "X joined / X left" appears for the host while waiting, and the lobby says "everyone else has left" if they all go. Rejected for now: toasts for every player mid-game.
 - **[15:06] Targets above your own fleet on the play screen**: in testing, "Your turn" sat above your own board, which you can't shoot, while the boards you can shoot were below the fold. Opponent boards now come first and are highlighted with "tap to shoot" on your turn; your fleet moves beside (wide screens) or below them. Rejected: tabs between boards (hides what everyone else is doing).
+- **[15:09] Board grid adapts to opponent count; your fleet is a sticky right column**: 1 opponent gets one big board, 2-3 go two across, 4-5 go three across (two rows), and your fleet stays in view while you scroll on wide screens. This is how card and board apps usually do it: a table of opponents plus your own hand pinned. Rejected: one enlarged "focus" board with a strip of thumbnails (more code, and hides the other boards).
 
 ## Deferred / out of scope
 
