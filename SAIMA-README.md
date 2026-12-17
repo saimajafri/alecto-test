@@ -1,8 +1,6 @@
 ## Saima Jafri's submission
 
-Multiplayer Battleships (2–6 players, free-for-all) built on the provided two-player game, aimed at being fun for 7-year-olds and their friends.
-
-> Status: thin end-to-end slice working; polish in progress.
+Multiplayer Battleships for 2–6 players, free-for-all, built on the provided two-player game and aimed at being fun for 7-year-olds and their friends.
 
 ### How to run
 
@@ -15,38 +13,52 @@ npm run dev
 
 - App: http://localhost:5173 (Vite, proxies `/api` to the backend)
 - API: http://localhost:8787
-- Checks: `npm run check` (lint + typecheck + tests), or individually `npm run lint`, `npm run typecheck`, `npm test`
+- Checks: `npm run check` (lint, typecheck and tests), or `npm run lint`, `npm run typecheck`, `npm test` individually
 - Reset data: stop the server and delete `server/data/battleships.db*`
+
+**To play:** open the app and click **Start a new game**. You become the host, and the next page shows a link for each friend. Open each link in a separate tab or window, press **Start** once at least 2 players are in, then everyone places their fleet and takes turns.
 
 ### What I built
 
-- A 2–6 player free-for-all: the host creates a game and gets 6 links, friends open theirs, the host presses Start, and unopened links are dropped.
-- Server-authoritative engine: turn rotation that skips eliminated players, shared damage on every board, last fleet standing wins. Views only expose shots and sunk ships.
-- A kid-friendly UI: bright colours, sea-creature seats, short wording, one board per opponent.
-- Updated tests for the new rules (start/lobby, rotation, targeting, shared damage, elimination, no hidden-info leaks).
+- **Lobby:** the host gets 6 links up front, friends join by opening theirs, and the host presses Start. Unopened links are dropped and late openers see "already started". The host sees join and leave toasts.
+- **Engine:** server-authoritative. Turns rotate and skip eliminated players, damage from every attacker counts on each board, and the last fleet standing wins. Views expose only shots and sunk ships.
+- **Kid-friendly UI:** bright colours, sea-creature seats instead of names, short wording, and one board per opponent. The player currently aiming glows and shows a "🎯 aiming…" badge, and the boards you can shoot come first.
+- **Presence:** the server tracks who is online, using the page's own polling plus a leave signal when a tab closes. Start is blocked unless 2 or more players are present.
+- **Tests:** 49 tests covering start and lobby rules, turn rotation, targeting, shared damage, elimination, simultaneous placement and hidden-information leaks.
+
+### API changes
+
+The original README's endpoint table is out of date. Now: `POST /api/games` returns 6 links, `GET /api/games/:id` joins and returns your view, `POST /start` (host only), `POST /place`, `POST /fire` with `{targetPlayer, row, col}`, and `POST /leave`. The rematch endpoint is gone.
 
 ### Key decisions
 
 See [DECISIONS.md](./DECISIONS.md). Highlights:
 
-- 2–6 players, free-for-all, last fleet standing wins.
-- Visual design and wording aimed at 7-year-olds: bright, chunky, minimal text.
+- Host-started lobby with 6 pre-made links, and no joining after Start.
+- Sea-creature seats and a single glowing "aiming" cue, designed for 7-year-olds.
+- One flat shot log, with elimination derived from it.
+- In-memory presence with an instant leave signal and a 30s backstop.
+- Fixed a race where simultaneous placements could overwrite each other.
 
 ### Known limitations
 
-- No rematch or series scores (cut for time; "Play a new game" creates a fresh game).
-- No mid-game joining; players who haven't opened their link before Start are dropped.
-- The old "play both sides" dev page is removed; test with several tabs or private windows.
-- Players cannot choose names; seats are fixed animals.
-- Not yet manually tested with 6 players in the browser.
-- The host's page lists friends' private links, so a host could open one and see that player's fleet.
-- Players dropped at Start (for example a sleeping phone) cannot rejoin, and there is no host handover if the host leaves the lobby.
-- A player who disconnects after Start stalls the game; there is no skip or forfeit.
+- **Rematch and series scores are gone.** They existed in the original game and I cut them for time, so "Play a new game" starts a fresh one. The two-pane "play both sides" page is gone too.
+- **Manual testing is partial.** I ran 3 or more players in separate windows, but not a full 6-player game to the end, and I haven't checked reopening a link mid-game.
+- **Disconnects after Start:** a player who leaves mid-game stalls everyone's turns. There is no skip or forfeit.
+- **Dropped players cannot rejoin:** this includes a sleeping phone at Start. There's no host handover if the host leaves the lobby.
+- **The host can see friends' private links,** so could open one and see that player's fleet.
+- **No custom names:** seats are fixed animals.
+- **Client tests are thin:** there are no tests for the lobby, waiting screen or toasts, and the layout hasn't been checked on a real tablet.
+- **Old saved games** use a previous format, so delete the database file after pulling.
 
 ### What I'd do next
 
-- To be filled in at wrap-up.
+- Bring back rematch and series scores for N players.
+- Skip or forfeit a player who disconnects mid-game, and add an "away" state before dropping anyone at Start.
+- Let each player claim a seat on first open, so the host's links can't be used to peek.
+- A mini view of your own fleet pinned to the side for tablets, plus a hit and sink celebration with sound.
+- A leave-confirmation prompt mid-game, and tests for the lobby and toasts.
 
 ### How I used AI tooling
 
-I used Claude Code in VS Code to read the codebase, draft the tech plan and write code. I set the product direction (audience, scope, priorities) and review each change; decisions and trade-offs are logged in DECISIONS.md as they're made.
+I used Claude Code in VS Code to read the codebase, draft the plan and write code. I set the product direction (audience, scope, lobby behaviour, UX), reviewed each change in the browser and decided which review findings to fix. The decisions and trade-offs are logged in DECISIONS.md as they were made.
