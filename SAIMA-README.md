@@ -23,7 +23,7 @@ npm run dev
 - **Lobby:** the host gets 6 links up front, friends join by opening theirs, and the host presses Start. Unopened links are dropped and late openers see "already started". The host sees join and leave toasts.
 - **Engine:** server-authoritative. Turns rotate and skip eliminated players, damage from every attacker counts on each board, and the last fleet standing wins. Views expose only shots and sunk ships.
 - **Kid-friendly UI:** bright colours, sea-creature seats instead of names, short wording, and one board per opponent. The player currently aiming glows and shows a "🎯 aiming…" badge, and the boards you can shoot come first.
-- **Presence:** the server tracks who is online, using the page's own polling plus a leave signal when a tab closes. Start is blocked unless 2 or more players are present, and a player who has left has their turns skipped.
+- **Presence:** the server tracks who is online, using the page's own polling plus a leave signal when a tab closes. Start is blocked unless 2 or more players are present, and a player who has left has their turns skipped, with a toast telling everyone whose turn was skipped.
 - **Tests:** 53 tests covering start and lobby rules, turn rotation, targeting, shared damage, elimination, simultaneous placement and hidden-information leaks.
 
 ### API changes

@@ -1,3 +1,6 @@
+> Submission notes: see [SAIMA-README.md](./SAIMA-README.md) for how to run, what was built and known limitations.
+> Product and technical decisions: see [DECISIONS.md](./DECISIONS.md).
+
 # Battleships Game
 
 A working two-player game of Battleships with a TypeScript backend built with
