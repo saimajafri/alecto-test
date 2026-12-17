@@ -158,6 +158,23 @@ describe('starting', () => {
 })
 
 describe('placing', () => {
+  it('keeps every fleet when players confirm at the same moment', async () => {
+    const game = await createGame()
+    const tokens = game.players.map((p) => p.token).slice(0, 4)
+    for (const token of tokens) await get(game.id, token)
+    await post(game.id, tokens[0], 'start')
+
+    const results = await Promise.all(
+      tokens.map((token) =>
+        post(game.id, token, 'place', { placements: ROW_FLEET }),
+      ),
+    )
+    expect(results.map((r) => r.status)).toEqual([200, 200, 200, 200])
+    const view = (await get(game.id, tokens[0])).body
+    expect(view.players.every((p) => p.ready)).toBe(true)
+    expect(view.phase).toBe('playing')
+  })
+
   it('returns 400 with the engine error for an illegal fleet', async () => {
     const game = await createGame()
     const [a, b] = game.players.map((p) => p.token)

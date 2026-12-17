@@ -39,6 +39,9 @@ See [DECISIONS.md](./DECISIONS.md). Highlights:
 - The old "play both sides" dev page is removed; test with several tabs or private windows.
 - Players cannot choose names; seats are fixed animals.
 - Not yet manually tested with 6 players in the browser.
+- The host's page lists friends' private links, so a host could open one and see that player's fleet.
+- Players dropped at Start (for example a sleeping phone) cannot rejoin, and there is no host handover if the host leaves the lobby.
+- A player who disconnects after Start stalls the game; there is no skip or forfeit.
 
 ### What I'd do next
 

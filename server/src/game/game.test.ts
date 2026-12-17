@@ -30,6 +30,16 @@ describe('lobby and starting', () => {
     ).toThrow(/Only the host/)
   })
 
+  it('will not start unless the host is in the lobby', () => {
+    let state = newGame()
+    for (const p of [1, 2]) {
+      state = applyEvent(state, { type: 'join', player: p }, 1)
+    }
+    expect(() =>
+      applyEvent(state, { type: 'start', player: 0, online: [0, 1, 2] }, 2),
+    ).toThrow(/host must be/)
+  })
+
   it('does not count a joined player who has left', () => {
     let state = newGame()
     for (const p of [0, 1, 2]) {

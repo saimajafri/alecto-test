@@ -133,6 +133,9 @@ function start(
     throw new GameError('wrong_phase', 'This game has already started')
   }
   const joined = state.players.filter((p, i) => p.joined && online.includes(i))
+  if (!joined.includes(state.players[0])) {
+    throw new GameError('not_host', 'The host must be in the lobby to start')
+  }
   if (joined.length < MIN_PLAYERS) {
     throw new GameError(
       'not_enough_players',

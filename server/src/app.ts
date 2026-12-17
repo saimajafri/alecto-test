@@ -173,8 +173,11 @@ export function createApp({
   })
 
   app.post('/api/games/:id/place', async (c) => {
+    // Read the body first: loading the game before an await would let a
+    // concurrent request save in between and be overwritten.
+    const raw = await c.req.json()
     const { state, player } = authenticate(c.req.param('id'), c.req.query('p'))
-    const body = placeBody.parse(await c.req.json())
+    const body = placeBody.parse(raw)
     const placements = body.placements as Placement[]
     const next = applyEvent(state, { type: 'place', player, placements }, now())
     store.saveGame(next, now())
@@ -182,8 +185,9 @@ export function createApp({
   })
 
   app.post('/api/games/:id/fire', async (c) => {
+    const raw = await c.req.json()
     const { state, player } = authenticate(c.req.param('id'), c.req.query('p'))
-    const { targetPlayer, row, col } = fireBody.parse(await c.req.json())
+    const { targetPlayer, row, col } = fireBody.parse(raw)
     const next = applyEvent(
       state,
       { type: 'fire', player, targetPlayer, target: { row, col } },
