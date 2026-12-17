@@ -21,13 +21,28 @@ describe('lobby and starting', () => {
   it('needs the host and at least two joined players to start', () => {
     let state = newGame()
     state = applyEvent(state, { type: 'join', player: 0 }, 1)
-    expect(() => applyEvent(state, { type: 'start', player: 0 }, 2)).toThrow(
-      /at least 2/,
-    )
+    expect(() =>
+      applyEvent(state, { type: 'start', player: 0, online: [0] }, 2),
+    ).toThrow(/at least 2/)
     state = applyEvent(state, { type: 'join', player: 3 }, 3)
-    expect(() => applyEvent(state, { type: 'start', player: 3 }, 4)).toThrow(
-      /Only the host/,
-    )
+    expect(() =>
+      applyEvent(state, { type: 'start', player: 3, online: [0, 3] }, 4),
+    ).toThrow(/Only the host/)
+  })
+
+  it('does not count a joined player who has left', () => {
+    let state = newGame()
+    for (const p of [0, 1, 2]) {
+      state = applyEvent(state, { type: 'join', player: p }, 1)
+    }
+    // Player 1 closed their browser: only the host is still here.
+    expect(() =>
+      applyEvent(state, { type: 'start', player: 0, online: [0] }, 2),
+    ).toThrow(/at least 2/)
+    // With player 2 present, player 1 is dropped.
+    state = applyEvent(state, { type: 'start', player: 0, online: [0, 2] }, 3)
+    expect(state.players.map((p) => p.token)).toEqual(['tok-0', 'tok-2'])
+    expect(state.closedTokens).toContain('tok-1')
   })
 
   it('drops unopened links and closes their tokens on start', () => {
@@ -35,7 +50,11 @@ describe('lobby and starting', () => {
     for (const p of [0, 2, 5]) {
       state = applyEvent(state, { type: 'join', player: p }, 1)
     }
-    state = applyEvent(state, { type: 'start', player: 0 }, 2)
+    state = applyEvent(
+      state,
+      { type: 'start', player: 0, online: [0, 2, 5] },
+      2,
+    )
     expect(state.phase).toBe('placing')
     expect(state.players.map((p) => p.token)).toEqual([
       'tok-0',
@@ -47,9 +66,9 @@ describe('lobby and starting', () => {
 
   it('does not allow starting or joining twice', () => {
     const state = gameInPlay(2)
-    expect(() => applyEvent(state, { type: 'start', player: 0 }, 5)).toThrow(
-      GameError,
-    )
+    expect(() =>
+      applyEvent(state, { type: 'start', player: 0, online: [0, 1] }, 5),
+    ).toThrow(GameError)
     expect(() => applyEvent(state, { type: 'join', player: 1 }, 5)).toThrow(
       /already started/,
     )

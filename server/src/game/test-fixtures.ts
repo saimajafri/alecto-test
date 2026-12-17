@@ -36,6 +36,8 @@ export function newGame(seats = 6, config?: Partial<GameConfig>): GameState {
   })
 }
 
+const everyone = (n: number) => Array.from({ length: n }, (_, i) => i)
+
 /** `players` join, the host starts, and everyone places ROW_FLEET; seat 0 to move. */
 export function gameInPlay(
   players = 3,
@@ -45,7 +47,11 @@ export function gameInPlay(
   for (let i = 0; i < players; i++) {
     state = applyEvent(state, { type: 'join', player: i }, 1001)
   }
-  state = applyEvent(state, { type: 'start', player: 0 }, 1002)
+  state = applyEvent(
+    state,
+    { type: 'start', player: 0, online: everyone(players) },
+    1002,
+  )
   for (let i = 0; i < players; i++) {
     state = applyEvent(
       state,

@@ -104,6 +104,27 @@ describe('starting', () => {
     expect(notHost.body.error.code).toBe('not_host')
   })
 
+  it('does not let the host start once the only other player has left', async () => {
+    const game = await createGame()
+    const [host, guest] = game.players.map((p) => p.token)
+    await get(game.id, host)
+    await get(game.id, guest)
+    expect((await get(game.id, host)).body.canStart).toBe(true)
+
+    // The guest closes their browser and stops polling; the host keeps going.
+    clock += 60_000
+    const view = (await get(game.id, host)).body
+    expect(view.canStart).toBe(false)
+    expect(view.players[1]).toMatchObject({ joined: true, online: false })
+    const res = await post(game.id, host, 'start')
+    expect(res.status).toBe(400)
+    expect(res.body.error.code).toBe('not_enough_players')
+
+    // They come back and the host can start.
+    await get(game.id, guest)
+    expect((await get(game.id, host)).body.canStart).toBe(true)
+  })
+
   it('closes unopened links once the game has started', async () => {
     const { id, all } = await startedGame(2)
     const late = await app.request(`/api/games/${id}?p=${all[4]}`)

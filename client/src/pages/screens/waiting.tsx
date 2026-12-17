@@ -10,7 +10,7 @@ interface Props {
 }
 
 export function WaitingScreen({ view, busy, onStart }: Props) {
-  const joined = view.players.filter((p) => p.joined).length
+  const joined = view.players.filter((p) => p.joined && p.online).length
   return (
     <div className="flex flex-col gap-4">
       <Banner>
@@ -25,10 +25,11 @@ export function WaitingScreen({ view, busy, onStart }: Props) {
           {view.players.map((p) => (
             <li
               key={p.index}
-              className={`rounded-full px-4 py-2 text-lg font-bold ${seat(p.index).bg} ${p.joined ? '' : 'opacity-30'}`}
+              className={`rounded-full px-4 py-2 text-lg font-bold ${seat(p.index).bg} ${p.joined && p.online ? '' : 'opacity-30'}`}
             >
               {playerName(p.index)}
               {p.index === view.you ? ' (you)' : ''}
+              {p.joined && !p.online ? ' (left)' : ''}
             </li>
           ))}
         </ul>

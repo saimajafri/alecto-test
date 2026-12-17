@@ -36,9 +36,11 @@ Running log of product and design decisions made during the exercise.
 - **[14:37] Start drops unopened links server-side**: unjoined seats are removed and their tokens kept in `closedTokens`, so late openers get a clear 403 "already started". Seats renumber, but the host (seat 0) is always joined so they stay seat 0.
 - **[14:37] A cell can only be shot once per board, by anyone**: keeps shared-damage rules simple and stops wasted turns.
 - **[14:37] Views carry only revealed information**: other players appear as shots plus fully-sunk ships. Fleets and tokens never leave the server (tested).
+- **[14:50] Presence = last request within 10s, kept in memory**: the page already polls every second, so any request counts as a heartbeat. Start needs 2+ present players and drops anyone who has left. Rejected: persisting presence in SQLite (writes every poll, and stale after a restart) and WebSockets (bigger change). 10s, not 2-3s, because background tabs throttle timers.
 
 ## Deferred / out of scope
 
 - Rematch and series scores - cut to reach a working N-player game first; to revisit.
 - Per-player stats and the two-pane dev page - not needed for the thin slice.
 - Joining after the game has started - see lobby decision above.
+- Handling players who disconnect after Start (placing or playing) - the game would wait on them; would need a skip/forfeit timer.

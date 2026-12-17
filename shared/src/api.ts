@@ -27,6 +27,8 @@ export type ViewStatus =
 export interface PublicPlayer {
   index: PlayerIndex
   joined: boolean
+  /** Joined and their page has been in touch recently; false once they close it. */
+  online: boolean
   /** Has confirmed their fleet. */
   ready: boolean
   eliminated: boolean

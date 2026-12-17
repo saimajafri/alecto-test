@@ -3,6 +3,7 @@ import type { CreateGameResponse, GameResponse } from '@battleships/shared/api'
 import { GameError, type GameErrorCode } from '@battleships/shared/errors'
 import {
   MAX_PLAYERS,
+  MIN_PLAYERS,
   type Placement,
   type PlayerIndex,
 } from '@battleships/shared/types'
@@ -13,6 +14,9 @@ import { applyEvent, createGame } from './game/game'
 import type { GameState } from './game/types'
 import { viewFor } from './game/view'
 import type { Store } from './store'
+
+/** A player counts as present if their page contacted us this recently. */
+const ONLINE_MS = 10_000
 
 export interface AppDeps {
   store: Store
@@ -52,6 +56,19 @@ export function createApp({
 }: AppDeps) {
   const app = new Hono()
 
+  // Presence is ephemeral, so it lives in memory: every request from a
+  // player's page (it polls each second) refreshes their last-seen time.
+  const lastSeen = new Map<string, number>()
+
+  function onlinePlayers(state: GameState): PlayerIndex[] {
+    const t = now()
+    return state.players.flatMap((p, i) =>
+      t - (lastSeen.get(p.token) ?? Number.NEGATIVE_INFINITY) <= ONLINE_MS
+        ? [i]
+        : [],
+    )
+  }
+
   /** Look up the game and work out which player the caller is. */
   function authenticate(id: string, token: string | undefined) {
     const state = store.getGame(id)
@@ -67,14 +84,16 @@ export function createApp({
         message: 'Missing or invalid player token',
       })
     }
+    lastSeen.set(state.players[player].token, now())
     return { state, player: player as PlayerIndex }
   }
 
   function respond(state: GameState, player: PlayerIndex): GameResponse {
     const isHost = player === 0
     const lobby = state.phase === 'waiting'
+    const online = onlinePlayers(state)
     return {
-      ...viewFor(state, player, now()),
+      ...viewFor(state, player, now(), online),
       invites:
         isHost && lobby
           ? state.players.flatMap((p, i) =>
@@ -83,14 +102,17 @@ export function createApp({
                 : [
                     {
                       player: i,
-                      joined: p.joined,
+                      joined: p.joined && online.includes(i),
                       path: gamePath(state.id, p.token),
                     },
                   ],
             )
           : [],
       canStart:
-        isHost && lobby && state.players.filter((p) => p.joined).length >= 2,
+        isHost &&
+        lobby &&
+        state.players.filter((p, i) => p.joined && online.includes(i)).length >=
+          MIN_PLAYERS,
     }
   }
 
@@ -130,7 +152,11 @@ export function createApp({
 
   app.post('/api/games/:id/start', (c) => {
     const { state, player } = authenticate(c.req.param('id'), c.req.query('p'))
-    const next = applyEvent(state, { type: 'start', player }, now())
+    const next = applyEvent(
+      state,
+      { type: 'start', player, online: onlinePlayers(state) },
+      now(),
+    )
     store.saveGame(next, now())
     return c.json(respond(next, player))
   })

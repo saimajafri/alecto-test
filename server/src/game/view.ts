@@ -13,6 +13,7 @@ export function viewFor(
   state: GameState,
   you: PlayerIndex,
   now: number,
+  online: readonly PlayerIndex[] = state.players.map((_, i) => i),
 ): GameView {
   const opponents: OpponentBoard[] = state.players.flatMap((p, i) => {
     if (i === you) return []
@@ -41,6 +42,7 @@ export function viewFor(
     players: state.players.map((p, i) => ({
       index: i,
       joined: p.joined,
+      online: online.includes(i),
       ready: p.fleet !== null,
       eliminated: isEliminated(state, i),
     })),

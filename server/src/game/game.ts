@@ -54,7 +54,7 @@ export function createGame(params: CreateGameParams): GameState {
 
 export type GameEvent =
   | { type: 'join'; player: PlayerIndex }
-  | { type: 'start'; player: PlayerIndex }
+  | { type: 'start'; player: PlayerIndex; online: readonly PlayerIndex[] }
   | { type: 'place'; player: PlayerIndex; placements: Placement[] }
   | {
       type: 'fire'
@@ -104,7 +104,7 @@ export function applyEvent(
     case 'join':
       return join(next, event.player)
     case 'start':
-      return start(next, event.player)
+      return start(next, event.player, event.online)
     case 'place':
       return place(next, event.player, event.placements, now)
     case 'fire':
@@ -120,15 +120,19 @@ function join(state: GameState, player: PlayerIndex): GameState {
   return state
 }
 
-/** The host closes the lobby: unopened links are dropped for good. */
-function start(state: GameState, player: PlayerIndex): GameState {
+/** The host closes the lobby: unopened links and players who left are dropped for good. */
+function start(
+  state: GameState,
+  player: PlayerIndex,
+  online: readonly PlayerIndex[],
+): GameState {
   if (player !== 0) {
     throw new GameError('not_host', 'Only the host can start the game')
   }
   if (state.phase !== 'waiting') {
     throw new GameError('wrong_phase', 'This game has already started')
   }
-  const joined = state.players.filter((p) => p.joined)
+  const joined = state.players.filter((p, i) => p.joined && online.includes(i))
   if (joined.length < MIN_PLAYERS) {
     throw new GameError(
       'not_enough_players',
@@ -136,7 +140,7 @@ function start(state: GameState, player: PlayerIndex): GameState {
     )
   }
   state.closedTokens = state.players
-    .filter((p) => !p.joined)
+    .filter((p) => !joined.includes(p))
     .map((p) => p.token)
   state.players = joined
   state.phase = 'placing'
