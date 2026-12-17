@@ -4,7 +4,7 @@ import {
   type Placement,
   type PlayerIndex,
 } from '@battleships/shared/types'
-import { applyEvent, createGame } from './game'
+import { applyEvent, createGame, isEliminated, shotsAt } from './game'
 import type { GameState } from './types'
 
 /**
@@ -24,49 +24,74 @@ export const ROW_FLEET: Placement[] = [
   { ship: 'Destroyer', row: 4, col: 0, orientation: 'horizontal' },
 ]
 
-export function newGame(config?: Partial<GameConfig>): GameState {
+/** A lobby with `seats` links; nobody has joined yet. */
+export function newGame(seats = 6, config?: Partial<GameConfig>): GameState {
   return createGame({
     id: 'g1',
     seriesId: 's1',
     gameNumber: 1,
-    tokens: ['tok-a', 'tok-b'],
-    startingPlayer: 0,
+    tokens: Array.from({ length: seats }, (_, i) => `tok-${i}`),
     now: 1000,
     config: { ...DEFAULT_CONFIG, ...config },
   })
 }
 
-/** Both players joined and placed ROW_FLEET; player 0 to move. */
-export function gameInPlay(config?: Partial<GameConfig>): GameState {
-  let state = newGame(config)
-  state = applyEvent(state, { type: 'join', player: 0 }, 1001)
-  state = applyEvent(state, { type: 'join', player: 1 }, 1002)
-  state = applyEvent(
-    state,
-    { type: 'place', player: 0, placements: ROW_FLEET },
-    1003,
-  )
-  state = applyEvent(
-    state,
-    { type: 'place', player: 1, placements: ROW_FLEET },
-    1004,
-  )
+/** `players` join, the host starts, and everyone places ROW_FLEET; seat 0 to move. */
+export function gameInPlay(
+  players = 3,
+  config?: Partial<GameConfig>,
+): GameState {
+  let state = newGame(6, config)
+  for (let i = 0; i < players; i++) {
+    state = applyEvent(state, { type: 'join', player: i }, 1001)
+  }
+  state = applyEvent(state, { type: 'start', player: 0 }, 1002)
+  for (let i = 0; i < players; i++) {
+    state = applyEvent(
+      state,
+      { type: 'place', player: i, placements: ROW_FLEET },
+      1003 + i,
+    )
+  }
   return state
 }
 
 export function fireAt(
   state: GameState,
   player: PlayerIndex,
+  targetPlayer: PlayerIndex,
   row: number,
   col: number,
   now = 2000,
 ): GameState {
-  return applyEvent(state, { type: 'fire', player, target: { row, col } }, now)
+  return applyEvent(
+    state,
+    { type: 'fire', player, targetPlayer, target: { row, col } },
+    now,
+  )
 }
 
-/** Miss on purpose: ROW_FLEET never occupies the bottom rows. */
+/** Miss on purpose at the next player's empty bottom rows (ROW_FLEET never reaches them). */
 export function passTurn(state: GameState, player: PlayerIndex): GameState {
-  const shots = state.players[player].shots.length
-  // Walk the empty bottom rows so repeated passes never re-fire a square.
-  return fireAt(state, player, 9 - Math.floor(shots / 10), shots % 10)
+  const target = state.players.findIndex(
+    (_, i) => i !== player && !isEliminated(state, i),
+  )
+  const n = shotsAt(state, target).length
+  return fireAt(state, player, target, 9 - Math.floor(n / 10), n % 10)
+}
+
+/** `shooter` sinks `victim`'s whole fleet; everyone else passes with misses. */
+export function sinkFleet(
+  state: GameState,
+  shooter: PlayerIndex,
+  victim: PlayerIndex,
+): GameState {
+  const cells = state.players[victim].fleet?.flatMap((s) => s.cells) ?? []
+  for (const cell of cells) {
+    while (state.turnPlayer !== shooter) {
+      state = passTurn(state, state.turnPlayer)
+    }
+    state = fireAt(state, shooter, victim, cell.row, cell.col)
+  }
+  return state
 }

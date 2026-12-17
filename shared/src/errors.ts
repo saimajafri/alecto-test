@@ -6,6 +6,9 @@ export type GameErrorCode =
   | 'overlap'
   | 'fleet_mismatch'
   | 'already_placed'
+  | 'invalid_target'
+  | 'not_host'
+  | 'not_enough_players'
 
 export class GameError extends Error {
   constructor(

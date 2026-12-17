@@ -59,19 +59,19 @@ export function useGame(id: string, token: string) {
   )
 
   const fire = useCallback(
-    async (target: Coord) => {
-      const next = await run(() => api.fire(id, token, target))
+    async (targetPlayer: number, target: Coord) => {
+      const next = await run(() => api.fire(id, token, targetPlayer, target))
       if (next) setView(next)
     },
     [id, token, run],
   )
 
-  const rematch = useCallback(
-    () => run(() => api.rematch(id, token)),
-    [id, token, run],
-  )
+  const start = useCallback(async () => {
+    const next = await run(() => api.start(id, token))
+    if (next) setView(next)
+  }, [id, token, run])
 
-  return { view, error, busy, place, fire, rematch }
+  return { view, error, busy, place, fire, start }
 }
 
 function errorMessage(err: unknown): string {

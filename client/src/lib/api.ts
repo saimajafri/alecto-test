@@ -1,8 +1,4 @@
-import type {
-  CreateGameResponse,
-  GameResponse,
-  RematchResponse,
-} from '@battleships/shared/api'
+import type { CreateGameResponse, GameResponse } from '@battleships/shared/api'
 import type { Coord, Placement } from '@battleships/shared/types'
 
 export class ApiError extends Error {
@@ -51,14 +47,12 @@ export const api = {
       body: JSON.stringify({ placements }),
     }),
 
-  fire: (id: string, token: string, target: Coord) =>
+  start: (id: string, token: string) =>
+    request<GameResponse>(gameUrl(id, token, '/start'), { method: 'POST' }),
+
+  fire: (id: string, token: string, targetPlayer: number, target: Coord) =>
     request<GameResponse>(gameUrl(id, token, '/fire'), {
       method: 'POST',
-      body: JSON.stringify(target),
-    }),
-
-  rematch: (id: string, token: string) =>
-    request<RematchResponse>(gameUrl(id, token, '/rematch'), {
-      method: 'POST',
+      body: JSON.stringify({ targetPlayer, ...target }),
     }),
 }

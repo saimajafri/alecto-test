@@ -1,5 +1,4 @@
 import { DatabaseSync } from 'node:sqlite'
-import type { SeriesTally } from '@battleships/shared/types'
 import type { GameState } from './game/types'
 
 /**
@@ -12,7 +11,6 @@ export interface Store {
   saveGame(state: GameState, now: number): void
   getGame(id: string): GameState | null
   nextGameNumber(seriesId: string): number
-  seriesTally(seriesId: string): SeriesTally
   close(): void
 }
 
@@ -58,12 +56,6 @@ export function openStore(path: string): Store {
   const selectMaxNumber = db.prepare(
     'SELECT COALESCE(MAX(game_number), 0) AS n FROM games WHERE series_id = ?',
   )
-  const selectTally = db.prepare(`
-    SELECT winner, COUNT(*) AS n FROM games
-    WHERE series_id = ? AND phase = 'finished'
-    GROUP BY winner
-  `)
-
   return {
     createSeries(id, now) {
       insertSeries.run(id, now)
@@ -98,15 +90,6 @@ export function openStore(path: string): Store {
     nextGameNumber(seriesId) {
       const row = selectMaxNumber.get(seriesId) as { n: number }
       return row.n + 1
-    },
-    seriesTally(seriesId) {
-      const rows = selectTally.all(seriesId) as { winner: number; n: number }[]
-      const tally: SeriesTally = { games: 0, wins: [0, 0] }
-      for (const row of rows) {
-        tally.games += row.n
-        if (row.winner === 0 || row.winner === 1) tally.wins[row.winner] = row.n
-      }
-      return tally
     },
     close() {
       db.close()

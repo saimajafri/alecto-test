@@ -1,31 +1,68 @@
 import { GameError } from '@battleships/shared/errors'
 import { describe, expect, it } from 'vitest'
-import { applyEvent } from './game'
+import { applyEvent, isEliminated } from './game'
 import {
   fireAt,
   gameInPlay,
   newGame,
   passTurn,
   ROW_FLEET,
+  sinkFleet,
 } from './test-fixtures'
 
-describe('joining and placing', () => {
-  it('moves to placing once both players have joined', () => {
+describe('lobby and starting', () => {
+  it('stays in waiting until the host starts', () => {
     let state = newGame()
-    expect(state.phase).toBe('waiting')
     state = applyEvent(state, { type: 'join', player: 0 }, 1)
-    expect(state.phase).toBe('waiting')
     state = applyEvent(state, { type: 'join', player: 1 }, 2)
+    expect(state.phase).toBe('waiting')
+  })
+
+  it('needs the host and at least two joined players to start', () => {
+    let state = newGame()
+    state = applyEvent(state, { type: 'join', player: 0 }, 1)
+    expect(() => applyEvent(state, { type: 'start', player: 0 }, 2)).toThrow(
+      /at least 2/,
+    )
+    state = applyEvent(state, { type: 'join', player: 3 }, 3)
+    expect(() => applyEvent(state, { type: 'start', player: 3 }, 4)).toThrow(
+      /Only the host/,
+    )
+  })
+
+  it('drops unopened links and closes their tokens on start', () => {
+    let state = newGame()
+    for (const p of [0, 2, 5]) {
+      state = applyEvent(state, { type: 'join', player: p }, 1)
+    }
+    state = applyEvent(state, { type: 'start', player: 0 }, 2)
     expect(state.phase).toBe('placing')
+    expect(state.players.map((p) => p.token)).toEqual([
+      'tok-0',
+      'tok-2',
+      'tok-5',
+    ])
+    expect(state.closedTokens).toEqual(['tok-1', 'tok-3', 'tok-4'])
   })
 
-  it('starts the game once both fleets are placed', () => {
-    const state = gameInPlay()
-    expect(state.phase).toBe('p1_turn')
-    expect(state.startedAt).toBe(1004)
+  it('does not allow starting or joining twice', () => {
+    const state = gameInPlay(2)
+    expect(() => applyEvent(state, { type: 'start', player: 0 }, 5)).toThrow(
+      GameError,
+    )
+    expect(() => applyEvent(state, { type: 'join', player: 1 }, 5)).toThrow(
+      /already started/,
+    )
   })
 
-  it('rejects placing twice or outside the placing phase', () => {
+  it('begins play once every remaining player has placed', () => {
+    const state = gameInPlay(3)
+    expect(state.phase).toBe('playing')
+    expect(state.turnPlayer).toBe(0)
+    expect(state.startedAt).toBe(1005)
+  })
+
+  it('rejects placing twice', () => {
     const state = gameInPlay()
     expect(() =>
       applyEvent(state, { type: 'place', player: 0, placements: ROW_FLEET }, 5),
@@ -41,59 +78,83 @@ describe('joining and placing', () => {
 })
 
 describe('firing', () => {
-  it('records a miss and passes the turn', () => {
-    const state = fireAt(gameInPlay(), 0, 9, 9)
-    expect(state.players[0].shots).toEqual([
-      { row: 9, col: 9, result: 'miss', sunk: null, seq: 0, at: 2000 },
-    ])
-    expect(state.phase).toBe('p2_turn')
-    expect(state.turn).toBe(1)
+  it('records who fired at whom and passes the turn around the table', () => {
+    let state = fireAt(gameInPlay(3), 0, 2, 9, 9)
+    expect(state.shots[0]).toMatchObject({
+      by: 0,
+      target: 2,
+      result: 'miss',
+      seq: 0,
+    })
+    expect(state.turnPlayer).toBe(1)
+    state = fireAt(state, 1, 0, 9, 9)
+    expect(state.turnPlayer).toBe(2)
+    state = fireAt(state, 2, 0, 9, 8)
+    expect(state.turnPlayer).toBe(0)
+    expect(state.turn).toBe(3)
   })
 
-  it('records a hit and still passes the turn under classic rules', () => {
-    const state = fireAt(gameInPlay(), 0, 0, 0)
-    expect(state.players[0].shots[0].result).toBe('hit')
-    expect(state.phase).toBe('p2_turn')
+  it('works for two players too', () => {
+    const state = fireAt(gameInPlay(2), 0, 1, 0, 0)
+    expect(state.shots[0].result).toBe('hit')
+    expect(state.turnPlayer).toBe(1)
+  })
+
+  it('refuses bad shots', () => {
+    const state = gameInPlay(3)
+    expect(() => fireAt(state, 1, 0, 9, 9)).toThrow(/not your turn/)
+    expect(() => fireAt(state, 0, 0, 9, 9)).toThrow(/still in the game/)
+    expect(() => fireAt(state, 0, 7, 9, 9)).toThrow(/still in the game/)
+    expect(() => fireAt(state, 0, 1, 10, 0)).toThrow(/off the board/)
+  })
+
+  it('shares damage: any attacker can finish a ship another began', () => {
+    let state = fireAt(gameInPlay(3), 0, 2, 4, 0)
+    expect(state.shots.at(-1)?.sunk).toBeNull()
+    state = fireAt(state, 1, 2, 4, 1)
+    expect(state.shots.at(-1)).toMatchObject({ by: 1, sunk: 'Destroyer' })
+  })
+
+  it('refuses a square already shot on that board, even by someone else', () => {
+    const state = fireAt(gameInPlay(3), 0, 2, 9, 9)
+    expect(() => fireAt(state, 1, 2, 9, 9)).toThrow(/already been shot/)
+    // The same square on a different board is fine.
+    expect(fireAt(state, 1, 0, 9, 9).shots).toHaveLength(2)
+  })
+})
+
+describe('elimination', () => {
+  it('eliminates a sunk fleet and skips that player afterwards', () => {
+    let state = sinkFleet(gameInPlay(3), 0, 1)
+    expect(isEliminated(state, 1)).toBe(true)
+    expect(state.phase).toBe('playing')
+    // Shooter 0 just fired, so 1 would be next but is skipped.
+    expect(state.turnPlayer).toBe(2)
+    state = passTurn(state, 2)
+    expect(state.turnPlayer).toBe(0)
+    expect(() => fireAt(state, 0, 1, 9, 9)).toThrow(/still in the game/)
+  })
+
+  it('declares the last fleet standing the winner', () => {
+    let state = sinkFleet(gameInPlay(3), 0, 1)
+    state = sinkFleet(state, 0, 2)
+    expect(state.phase).toBe('finished')
+    expect(state.winner).toBe(0)
+    expect(state.finishedAt).not.toBeNull()
+    expect(() => fireAt(state, 0, 2, 9, 9)).toThrow(/not in play/)
+  })
+
+  it('ends a two-player game when one fleet is sunk', () => {
+    const state = sinkFleet(gameInPlay(2), 1, 0)
+    expect(state.phase).toBe('finished')
+    expect(state.winner).toBe(1)
   })
 
   it('lets a hit keep the turn under shoot_again_on_hit', () => {
-    let state = gameInPlay({ turnRule: 'shoot_again_on_hit' })
-    state = fireAt(state, 0, 0, 0)
-    expect(state.phase).toBe('p1_turn')
-    state = fireAt(state, 0, 9, 9)
-    expect(state.phase).toBe('p2_turn')
-  })
-
-  it('refuses shots out of turn, off the board, or at a used square', () => {
-    const state = fireAt(gameInPlay(), 0, 9, 9)
-    expect(() => fireAt(state, 0, 0, 0)).toThrow(/not your turn/)
-    expect(() => fireAt(state, 1, 10, 0)).toThrow(/off the board/)
-    const again = passTurn(state, 1)
-    expect(() => fireAt(again, 0, 9, 9)).toThrow(/already fired at J10/)
-  })
-
-  it('announces a ship as sunk on the hit that completes it', () => {
-    let state = gameInPlay()
-    state = fireAt(state, 0, 4, 0)
-    expect(state.players[0].shots.at(-1)?.sunk).toBeNull()
-    state = passTurn(state, 1)
-    state = fireAt(state, 0, 4, 1)
-    expect(state.players[0].shots.at(-1)?.sunk).toBe('Destroyer')
-  })
-
-  it('finishes the game when the last ship is sunk', () => {
-    let state = gameInPlay()
-    const targets = state.players[1].fleet?.flatMap((s) => s.cells) ?? []
-    for (const [i, t] of targets.entries()) {
-      state = fireAt(state, 0, t.row, t.col, 3000 + i)
-      if (i < targets.length - 1) {
-        expect(state.phase).toBe('p2_turn')
-        state = passTurn(state, 1)
-      }
-    }
-    expect(state.phase).toBe('finished')
-    expect(state.winner).toBe(0)
-    expect(state.finishedAt).toBe(3016)
-    expect(() => fireAt(state, 1, 0, 0)).toThrow(/not in play/)
+    let state = gameInPlay(3, { turnRule: 'shoot_again_on_hit' })
+    state = fireAt(state, 0, 1, 0, 0)
+    expect(state.turnPlayer).toBe(0)
+    state = fireAt(state, 0, 1, 9, 9)
+    expect(state.turnPlayer).toBe(1)
   })
 })

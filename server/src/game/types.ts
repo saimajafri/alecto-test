@@ -12,27 +12,26 @@ export interface PlayerState {
   joined: boolean
   /** Null until the player has confirmed their placement. */
   fleet: PlacedShip[] | null
-  /** Shots this player has fired at the opponent. */
-  shots: Shot[]
 }
 
 export interface GameState {
   version: 1
   id: string
   seriesId: string
-  /** 1-based position of this game within its series. */
   gameNumber: number
   config: GameConfig
   phase: Phase
-  players: [PlayerState, PlayerState]
-  startingPlayer: PlayerIndex
+  /** Seat 0 is the host. After the host starts the game, only joined players remain. */
+  players: PlayerState[]
+  /** Tokens of links that were never opened before the host started. */
+  closedTokens: string[]
+  /** Every shot in the game, in order. */
+  shots: Shot[]
+  turnPlayer: PlayerIndex
   /** Number of completed turns. */
   turn: number
-  shotCount: number
   winner: PlayerIndex | null
   createdAt: number
   startedAt: number | null
   finishedAt: number | null
-  /** Set once a rematch has been created from this game. */
-  nextGameId: string | null
 }

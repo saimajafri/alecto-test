@@ -49,12 +49,19 @@ export interface Shot {
   result: ShotResult
   /** Name of the ship this shot sank, if any. */
   sunk: ShipName | null
+  /** Who fired and whose board was hit. */
+  by: PlayerIndex
+  target: PlayerIndex
   /** Global order of the shot within the game (0-based). */
   seq: number
   at: number
 }
 
-export type PlayerIndex = 0 | 1
+/** Seat number, 0-based. Seat 0 is the host. */
+export type PlayerIndex = number
+
+export const MIN_PLAYERS = 2
+export const MAX_PLAYERS = 6
 
 /**
  * How turns pass after a shot.
@@ -69,12 +76,7 @@ export interface GameConfig {
   turnRule: TurnRule
 }
 
-export type Phase = 'waiting' | 'placing' | 'p1_turn' | 'p2_turn' | 'finished'
-
-export interface SeriesTally {
-  games: number
-  wins: [number, number]
-}
+export type Phase = 'waiting' | 'placing' | 'playing' | 'finished'
 
 export const DEFAULT_CONFIG: GameConfig = {
   boardSize: BOARD_SIZE,
@@ -91,7 +93,7 @@ export interface PlayerStats {
 }
 
 export interface GameStats {
-  players: [PlayerStats, PlayerStats]
+  players: PlayerStats[]
   /** Completed turns so far. */
   turns: number
   /** Milliseconds from the first shot being possible to now or the end. */

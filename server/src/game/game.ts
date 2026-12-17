@@ -11,8 +11,7 @@ import {
   type Coord,
   DEFAULT_CONFIG,
   type GameConfig,
-  type Phase,
-  type PlacedShip,
+  MIN_PLAYERS,
   type Placement,
   type PlayerIndex,
   type Shot,
@@ -23,8 +22,8 @@ export interface CreateGameParams {
   id: string
   seriesId: string
   gameNumber: number
-  tokens: [string, string]
-  startingPlayer: PlayerIndex
+  /** One token per seat; seat 0 is the host. */
+  tokens: string[]
   now: number
   config?: Partial<GameConfig>
 }
@@ -37,38 +36,57 @@ export function createGame(params: CreateGameParams): GameState {
     gameNumber: params.gameNumber,
     config: { ...DEFAULT_CONFIG, ...params.config },
     phase: 'waiting',
-    players: [
-      { token: params.tokens[0], joined: false, fleet: null, shots: [] },
-      { token: params.tokens[1], joined: false, fleet: null, shots: [] },
-    ],
-    startingPlayer: params.startingPlayer,
+    players: params.tokens.map((token) => ({
+      token,
+      joined: false,
+      fleet: null,
+    })),
+    closedTokens: [],
+    shots: [],
+    turnPlayer: 0,
     turn: 0,
-    shotCount: 0,
     winner: null,
     createdAt: params.now,
     startedAt: null,
     finishedAt: null,
-    nextGameId: null,
   }
 }
 
 export type GameEvent =
   | { type: 'join'; player: PlayerIndex }
+  | { type: 'start'; player: PlayerIndex }
   | { type: 'place'; player: PlayerIndex; placements: Placement[] }
-  | { type: 'fire'; player: PlayerIndex; target: Coord }
+  | {
+      type: 'fire'
+      player: PlayerIndex
+      targetPlayer: PlayerIndex
+      target: Coord
+    }
 
-export function opponentOf(player: PlayerIndex): PlayerIndex {
-  return player === 0 ? 1 : 0
+/** Every shot fired at this player's board, by anyone. */
+export function shotsAt(state: GameState, player: PlayerIndex): Shot[] {
+  return state.shots.filter((s) => s.target === player)
 }
 
-export function turnPhase(player: PlayerIndex): Phase {
-  return player === 0 ? 'p1_turn' : 'p2_turn'
+export function isEliminated(state: GameState, player: PlayerIndex): boolean {
+  const fleet = state.players[player].fleet
+  if (!fleet) return false
+  const incoming = shotsAt(state, player)
+  return fleet.every((ship) => isSunk(ship, incoming))
 }
 
-export function playerToMove(state: GameState): PlayerIndex | null {
-  if (state.phase === 'p1_turn') return 0
-  if (state.phase === 'p2_turn') return 1
-  return null
+function alivePlayers(state: GameState): PlayerIndex[] {
+  return state.players.map((_, i) => i).filter((i) => !isEliminated(state, i))
+}
+
+/** The next player after `from` who is still in the game. */
+function nextAlive(state: GameState, from: PlayerIndex): PlayerIndex {
+  const count = state.players.length
+  for (let step = 1; step <= count; step++) {
+    const candidate = (from + step) % count
+    if (!isEliminated(state, candidate)) return candidate
+  }
+  return from
 }
 
 /**
@@ -85,18 +103,43 @@ export function applyEvent(
   switch (event.type) {
     case 'join':
       return join(next, event.player)
+    case 'start':
+      return start(next, event.player)
     case 'place':
       return place(next, event.player, event.placements, now)
     case 'fire':
-      return fire(next, event.player, event.target, now)
+      return fire(next, event.player, event.targetPlayer, event.target, now)
   }
 }
 
 function join(state: GameState, player: PlayerIndex): GameState {
-  state.players[player].joined = true
-  if (state.phase === 'waiting' && state.players.every((p) => p.joined)) {
-    state.phase = 'placing'
+  if (state.phase !== 'waiting') {
+    throw new GameError('wrong_phase', 'This game has already started')
   }
+  state.players[player].joined = true
+  return state
+}
+
+/** The host closes the lobby: unopened links are dropped for good. */
+function start(state: GameState, player: PlayerIndex): GameState {
+  if (player !== 0) {
+    throw new GameError('not_host', 'Only the host can start the game')
+  }
+  if (state.phase !== 'waiting') {
+    throw new GameError('wrong_phase', 'This game has already started')
+  }
+  const joined = state.players.filter((p) => p.joined)
+  if (joined.length < MIN_PLAYERS) {
+    throw new GameError(
+      'not_enough_players',
+      `Wait for at least ${MIN_PLAYERS} players to join`,
+    )
+  }
+  state.closedTokens = state.players
+    .filter((p) => !p.joined)
+    .map((p) => p.token)
+  state.players = joined
+  state.phase = 'placing'
   return state
 }
 
@@ -117,7 +160,8 @@ function place(
   }
   state.players[player].fleet = buildFleet(placements, state.config)
   if (state.players.every((p) => p.fleet)) {
-    state.phase = turnPhase(state.startingPlayer)
+    state.phase = 'playing'
+    state.turnPlayer = 0
     state.startedAt = now
   }
   return state
@@ -126,45 +170,54 @@ function place(
 function fire(
   state: GameState,
   player: PlayerIndex,
+  targetPlayer: PlayerIndex,
   target: Coord,
   now: number,
 ): GameState {
-  if (playerToMove(state) === null) {
+  if (state.phase !== 'playing') {
     throw new GameError('wrong_phase', 'The game is not in play')
   }
-  if (playerToMove(state) !== player) {
+  if (state.turnPlayer !== player) {
     throw new GameError('not_your_turn', 'It is not your turn')
+  }
+  const victim = state.players[targetPlayer]
+  if (!victim || targetPlayer === player || isEliminated(state, targetPlayer)) {
+    throw new GameError(
+      'invalid_target',
+      'Pick a player who is still in the game',
+    )
   }
   if (!inBounds(target, state.config.boardSize)) {
     throw new GameError('out_of_bounds', 'That square is off the board')
   }
-  const me = state.players[player]
-  if (me.shots.some((s) => coordKey(s) === coordKey(target))) {
+  const before = shotsAt(state, targetPlayer)
+  if (before.some((s) => coordKey(s) === coordKey(target))) {
     throw new GameError(
       'already_shot',
-      `You have already fired at ${formatCoord(target)}`,
+      `${formatCoord(target)} has already been shot on that board`,
     )
   }
 
-  const opponent = state.players[opponentOf(player)]
-  const fleet = opponent.fleet as PlacedShip[]
-  const ship = shipAt(fleet, target)
+  const ship = shipAt(victim.fleet ?? [], target)
   const shot: Shot = {
     row: target.row,
     col: target.col,
     result: ship ? 'hit' : 'miss',
     sunk: null,
-    seq: state.shotCount++,
+    by: player,
+    target: targetPlayer,
+    seq: state.shots.length,
     at: now,
   }
-  me.shots.push(shot)
-  if (ship && isSunk(ship, me.shots)) {
+  state.shots.push(shot)
+  if (ship && isSunk(ship, shotsAt(state, targetPlayer))) {
     shot.sunk = ship.name
   }
 
-  if (fleet.every((s) => isSunk(s, me.shots))) {
+  const alive = alivePlayers(state)
+  if (alive.length === 1) {
     state.phase = 'finished'
-    state.winner = player
+    state.winner = alive[0]
     state.finishedAt = now
     state.turn += 1
     return state
@@ -172,7 +225,7 @@ function fire(
 
   const keepTurn = state.config.turnRule === 'shoot_again_on_hit' && ship
   if (!keepTurn) {
-    state.phase = turnPhase(opponentOf(player))
+    state.turnPlayer = nextAlive(state, player)
     state.turn += 1
   }
   return state

@@ -1,27 +1,27 @@
-import type { GameResponse } from '@battleships/shared/api'
+import type { GameResponse, OpponentBoard } from '@battleships/shared/api'
 import { coordKey, formatCoord, isSunk } from '@battleships/shared/board'
 import type { Coord, PlacedShip, Shot } from '@battleships/shared/types'
 import { Board, type CellView } from '../../components/board'
 import { Banner, Panel } from '../../components/ui'
+import { playerName, seat } from '../../lib/format'
 
 interface Props {
   view: GameResponse
   busy: boolean
-  onFire: (target: Coord) => void
+  onFire: (targetPlayer: number, target: Coord) => void
 }
 
 export function PlayScreen({ view, busy, onFire }: Props) {
-  const { config, ownBoard, targetBoard, lastShot } = view
+  const { config, ownBoard, lastShot } = view
   const fleet = ownBoard.fleet ?? []
   const incoming = indexShots(ownBoard.incoming)
-  const outgoing = indexShots(targetBoard.shots)
   const sunkOwn = fleet.filter((s) => isSunk(s, ownBoard.incoming))
-  const sunkTarget = targetBoard.sunk
+  const out = view.status === 'eliminated'
 
   const ownCell = (coord: Coord): CellView => {
     const key = coordKey(coord)
     const shot = incoming.get(key)
-    const last = lastShot?.by !== view.you && isAt(lastShot?.shot, coord)
+    const last = isAt(lastShot, view.you, coord)
     if (shot?.result === 'hit') {
       return { kind: onAny(sunkOwn, key) ? 'sunk' : 'hit', last }
     }
@@ -29,77 +29,96 @@ export function PlayScreen({ view, busy, onFire }: Props) {
     return { kind: onAny(fleet, key) ? 'ship' : 'water', last }
   }
 
-  const targetCell = (coord: Coord): CellView => {
-    const key = coordKey(coord)
-    const shot = outgoing.get(key)
-    const last = lastShot?.by === view.you && isAt(lastShot?.shot, coord)
-    if (shot?.result === 'hit') {
-      return { kind: onAny(sunkTarget, key) ? 'sunk' : 'hit', last }
-    }
-    return { kind: shot ? 'miss' : 'water', last }
-  }
-
-  const fire = (coord: Coord) => {
-    if (!outgoing.has(coordKey(coord))) onFire(coord)
-  }
-
   return (
     <div className="flex flex-col gap-4">
       <Banner tone={view.yourTurn ? 'active' : 'neutral'}>
-        {view.yourTurn ? 'Your turn — pick a square' : "Opponent's turn…"}
+        {headline(view)}
       </Banner>
       {lastShot && (
-        <p className="text-center text-sm text-slate-700">
+        <p className="text-center text-lg text-sky-900">
           {describeShot(lastShot, view.you)}
         </p>
       )}
-      <div className="grid gap-6 md:grid-cols-2">
-        <div>
-          <h2 className="mb-2 font-semibold">Your fleet</h2>
+
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+        <Panel>
+          <h2 className="mb-2 text-xl font-bold">Your fleet {out && '💀'}</h2>
           <Board size={config.boardSize} title="Your fleet" cell={ownCell} />
           <FleetStatus fleet={config.fleet} sunk={sunkOwn.map((s) => s.name)} />
-        </div>
-        <div>
-          <h2 className="mb-2 font-semibold">Target</h2>
-          <Board
-            size={config.boardSize}
-            title="Target"
-            cell={targetCell}
-            onCellClick={fire}
-            disabled={!view.yourTurn || busy}
-          />
-          <FleetStatus
-            fleet={config.fleet}
-            sunk={sunkTarget.map((s) => s.name)}
-          />
+        </Panel>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          {view.opponents.map((opponent) => (
+            <OpponentPanel
+              key={opponent.player}
+              opponent={opponent}
+              view={view}
+              disabled={!view.yourTurn || busy || opponent.eliminated}
+              onFire={onFire}
+            />
+          ))}
         </div>
       </div>
-      <Panel>
-        <div className="grid grid-cols-3 gap-2 text-center text-sm">
-          <Stat label="Turn" value={String(view.turn + 1)} />
-          <Stat
-            label="Your shots"
-            value={`${view.stats.players[view.you].shots} (${view.stats.players[view.you].hits} hits)`}
-          />
-          <Stat
-            label="Their shots"
-            value={`${view.stats.players[1 - view.you].shots} (${view.stats.players[1 - view.you].hits} hits)`}
-          />
-        </div>
-      </Panel>
     </div>
   )
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function OpponentPanel({
+  opponent,
+  view,
+  disabled,
+  onFire,
+}: {
+  opponent: OpponentBoard
+  view: GameResponse
+  disabled: boolean
+  onFire: Props['onFire']
+}) {
+  const shots = indexShots(opponent.shots)
+  const isLast = view.lastShot?.target === opponent.player
+  const cell = (coord: Coord): CellView => {
+    const key = coordKey(coord)
+    const shot = shots.get(key)
+    const last = isLast && isAt(view.lastShot, opponent.player, coord)
+    if (shot?.result === 'hit') {
+      return { kind: onAny(opponent.sunk, key) ? 'sunk' : 'hit', last }
+    }
+    return { kind: shot ? 'miss' : 'water', last }
+  }
+  const myTurn = view.turnPlayer === opponent.player
   return (
-    <div>
-      <div className="text-xs uppercase tracking-wide text-slate-500">
-        {label}
-      </div>
-      <div className="font-semibold">{value}</div>
+    <div
+      className={`rounded-3xl border-4 p-3 shadow-lg ${seat(opponent.player).soft} ${myTurn ? 'border-yellow-400' : 'border-white'} ${opponent.eliminated ? 'opacity-50 grayscale' : ''}`}
+    >
+      <h2 className="mb-2 text-lg font-bold">
+        {playerName(opponent.player)}
+        {opponent.eliminated && ' 💀 out!'}
+        {myTurn && !opponent.eliminated && ' 👈 their turn'}
+      </h2>
+      <Board
+        size={view.config.boardSize}
+        title={playerName(opponent.player)}
+        cell={cell}
+        onCellClick={(coord) => {
+          if (!shots.has(coordKey(coord))) onFire(opponent.player, coord)
+        }}
+        disabled={disabled}
+      />
+      <FleetStatus
+        fleet={view.config.fleet}
+        sunk={opponent.sunk.map((s) => s.name)}
+      />
     </div>
   )
+}
+
+function headline(view: GameResponse): string {
+  if (view.status === 'eliminated') {
+    return `You're out! 💀 Watch ${playerName(view.turnPlayer)} play…`
+  }
+  return view.yourTurn
+    ? 'Your turn! Pick a square to shoot 🎯'
+    : `${playerName(view.turnPlayer)} is aiming…`
 }
 
 function FleetStatus({
@@ -110,7 +129,7 @@ function FleetStatus({
   sunk: string[]
 }) {
   return (
-    <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-600">
+    <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-sm text-slate-700">
       {fleet.map((spec) => (
         <li
           key={spec.name}
@@ -125,18 +144,14 @@ function FleetStatus({
   )
 }
 
-function describeShot(
-  { by, shot }: NonNullable<GameResponse['lastShot']>,
-  you: GameResponse['you'],
-): string {
-  const who = by === you ? 'You' : 'Opponent'
+function describeShot(shot: Shot, you: number): string {
+  const who = shot.by === you ? 'You' : playerName(shot.by)
+  const whom = shot.target === you ? 'you' : playerName(shot.target)
   const where = formatCoord(shot)
-  if (shot.sunk) {
-    return by === you
-      ? `You fired at ${where} and sank their ${shot.sunk}!`
-      : `Opponent fired at ${where} and sank your ${shot.sunk}.`
-  }
-  return `${who} fired at ${where}: ${shot.result === 'hit' ? 'hit!' : 'miss.'}`
+  if (shot.sunk) return `💥 ${who} sank ${whom}'s ${shot.sunk} at ${where}!`
+  return shot.result === 'hit'
+    ? `🔥 ${who} hit ${whom} at ${where}!`
+    : `💦 ${who} missed ${whom} at ${where}`
 }
 
 function indexShots(shots: Shot[]): Map<string, Shot> {
@@ -147,6 +162,10 @@ function onAny(ships: PlacedShip[], key: string): boolean {
   return ships.some((s) => s.cells.some((c) => coordKey(c) === key))
 }
 
-function isAt(shot: Shot | undefined, coord: Coord): boolean {
-  return shot !== undefined && coordKey(shot) === coordKey(coord)
+function isAt(shot: Shot | null, target: number, coord: Coord): boolean {
+  return (
+    shot !== null &&
+    shot.target === target &&
+    coordKey(shot) === coordKey(coord)
+  )
 }

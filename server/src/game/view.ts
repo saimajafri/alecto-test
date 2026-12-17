@@ -1,7 +1,11 @@
-import type { GameView, ViewStatus } from '@battleships/shared/api'
+import type {
+  GameView,
+  OpponentBoard,
+  ViewStatus,
+} from '@battleships/shared/api'
 import { sunkShips } from '@battleships/shared/board'
-import type { PlayerIndex, Shot } from '@battleships/shared/types'
-import { opponentOf, playerToMove } from './game'
+import type { PlayerIndex } from '@battleships/shared/types'
+import { isEliminated, shotsAt } from './game'
 import { gameStats } from './stats'
 import type { GameState } from './types'
 
@@ -10,14 +14,18 @@ export function viewFor(
   you: PlayerIndex,
   now: number,
 ): GameView {
-  const me = state.players[you]
-  const them = state.players[opponentOf(you)]
-  const mover = playerToMove(state)
-  const allShots = [...me.shots, ...them.shots]
-  const last = allShots.reduce<Shot | null>(
-    (best, s) => (best === null || s.seq > best.seq ? s : best),
-    null,
-  )
+  const opponents: OpponentBoard[] = state.players.flatMap((p, i) => {
+    if (i === you) return []
+    const shots = shotsAt(state, i)
+    return [
+      {
+        player: i,
+        eliminated: isEliminated(state, i),
+        shots,
+        sunk: p.fleet ? sunkShips(p.fleet, shots) : [],
+      },
+    ]
+  })
 
   return {
     id: state.id,
@@ -27,22 +35,25 @@ export function viewFor(
     status: statusFor(state, you),
     config: state.config,
     you,
-    yourTurn: mover === you,
-    ownBoard: { fleet: me.fleet, incoming: them.shots },
-    targetBoard: {
-      shots: me.shots,
-      sunk: them.fleet ? sunkShips(them.fleet, me.shots) : [],
+    isHost: you === 0,
+    yourTurn: state.phase === 'playing' && state.turnPlayer === you,
+    turnPlayer: state.turnPlayer,
+    players: state.players.map((p, i) => ({
+      index: i,
+      joined: p.joined,
+      ready: p.fleet !== null,
+      eliminated: isEliminated(state, i),
+    })),
+    ownBoard: {
+      fleet: state.players[you].fleet,
+      incoming: shotsAt(state, you),
     },
-    opponent: { joined: them.joined, ready: them.fleet !== null },
-    lastShot:
-      last === null
-        ? null
-        : { by: me.shots.includes(last) ? you : opponentOf(you), shot: last },
+    opponents,
+    lastShot: state.shots.at(-1) ?? null,
     turn: state.turn,
     winner: state.winner,
     startedAt: state.startedAt,
     finishedAt: state.finishedAt,
-    nextGameId: state.nextGameId,
     stats: gameStats(state, now),
   }
 }
@@ -50,14 +61,14 @@ export function viewFor(
 function statusFor(state: GameState, you: PlayerIndex): ViewStatus {
   switch (state.phase) {
     case 'waiting':
-      return 'waiting_for_opponent'
+      return 'waiting_for_players'
     case 'placing':
       return state.players[you].fleet
         ? 'waiting_for_placement'
         : 'place_your_ships'
-    case 'p1_turn':
-    case 'p2_turn':
-      return playerToMove(state) === you ? 'your_turn' : 'their_turn'
+    case 'playing':
+      if (isEliminated(state, you)) return 'eliminated'
+      return state.turnPlayer === you ? 'your_turn' : 'their_turn'
     case 'finished':
       return state.winner === you ? 'you_won' : 'you_lost'
   }

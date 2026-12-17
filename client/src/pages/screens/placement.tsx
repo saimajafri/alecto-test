@@ -87,7 +87,7 @@ export function PlacementScreen({ view, busy, onReady }: Props) {
     return (
       <div className="flex flex-col gap-4">
         <Banner>
-          Your fleet is ready. Waiting for your opponent to place…
+          Your fleet is ready! Waiting for {waitingCount(view)} more…
         </Banner>
         <div className="max-w-md">
           <Board
@@ -170,10 +170,16 @@ export function PlacementScreen({ view, busy, onReady }: Props) {
             overlap.
           </p>
           <p className="mt-2 text-xs text-slate-500">
-            Opponent: {view.opponent.ready ? 'ready' : 'still placing'}
+            Ready: {view.players.filter((p) => p.ready).length} of{' '}
+            {view.players.length} players
           </p>
         </Panel>
       </div>
     </div>
   )
+}
+
+function waitingCount(view: Props['view']): string {
+  const n = view.players.filter((p) => !p.ready).length
+  return `${n} ${n === 1 ? 'player' : 'players'}`
 }

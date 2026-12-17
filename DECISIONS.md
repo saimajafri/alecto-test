@@ -26,9 +26,16 @@ Running log of product and design decisions made during the exercise.
 
 - **[14:29] Host-started lobby, no mid-game joining**: players open pre-made links (up to 6) and the host presses Start once 2+ have joined; unused slots are dropped. Traditional Battleships has no late joiners, and adding one mid-game would need late fleet placement and turn-order changes. Rejected: fixed player count up front (less flexible), open joining mid-game (too complex for the time).
 
+- **[14:37] Sea-creature seats instead of player names**: each seat is a colour + animal (🦀 Red Crab, 🐳 Blue Whale…), so kids can say "the turtle's turn" and nobody has to type. Rejected: name entry (extra step, spelling, moderation).
+- **[14:37] Eliminated players keep watching**: they see every board and whose turn it is rather than being kicked out. Rejected: a "you lost" dead end, which is no fun for a 7-year-old waiting for friends.
+
 ## Technical
 
-- **[HH:MM] Decision** - Why. Trade-off / alternative considered.
+- **[14:37] Seats are array indices; one flat shot log**: `PlayerIndex` is a number, and every shot records `by` and `target` in one ordered list. Shared damage and elimination are derived from shots at a board, so there is no extra state to drift. Rejected: per-shooter shot lists (cannot say who a shot hit).
+- **[14:37] No separate elimination state**: a player is out when all their ships are sunk, computed from shots. Turn order skips them; the last player left wins.
+- **[14:37] Start drops unopened links server-side**: unjoined seats are removed and their tokens kept in `closedTokens`, so late openers get a clear 403 "already started". Seats renumber, but the host (seat 0) is always joined so they stay seat 0.
+- **[14:37] A cell can only be shot once per board, by anyone**: keeps shared-damage rules simple and stops wasted turns.
+- **[14:37] Views carry only revealed information**: other players appear as shots plus fully-sunk ships. Fleets and tokens never leave the server (tested).
 
 ## Deferred / out of scope
 

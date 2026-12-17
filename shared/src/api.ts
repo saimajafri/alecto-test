@@ -4,34 +4,47 @@ import type {
   Phase,
   PlacedShip,
   PlayerIndex,
-  SeriesTally,
   Shot,
 } from './types'
 
 export interface CreateGameResponse {
   id: string
-  players: [{ token: string; path: string }, { token: string; path: string }]
-  /** One page showing both players' views, for playing against yourself. */
-  devPath: string
-}
-
-export interface RematchResponse {
-  id: string
-  path: string
+  /** One link per seat; seat 0 is the host. */
+  players: { token: string; path: string }[]
 }
 
 export type ViewStatus =
-  | 'waiting_for_opponent'
+  | 'waiting_for_players'
   | 'place_your_ships'
   | 'waiting_for_placement'
   | 'your_turn'
   | 'their_turn'
+  | 'eliminated'
   | 'you_won'
   | 'you_lost'
 
+/** What everyone may know about a seat. */
+export interface PublicPlayer {
+  index: PlayerIndex
+  joined: boolean
+  /** Has confirmed their fleet. */
+  ready: boolean
+  eliminated: boolean
+}
+
+/** Another player's board as seen from your seat: only revealed information. */
+export interface OpponentBoard {
+  player: PlayerIndex
+  eliminated: boolean
+  /** Every shot fired at them, by anyone. */
+  shots: Shot[]
+  /** Their ships that are fully sunk; every cell is already a visible hit. */
+  sunk: PlacedShip[]
+}
+
 /**
- * Everything one player is allowed to know about the game. The opponent's
- * fleet is only ever revealed through this player's own shots.
+ * Everything one player is allowed to know about the game. Other fleets are
+ * only ever revealed through shots.
  */
 export interface GameView {
   id: string
@@ -41,34 +54,32 @@ export interface GameView {
   status: ViewStatus
   config: GameConfig
   you: PlayerIndex
+  isHost: boolean
   yourTurn: boolean
+  turnPlayer: PlayerIndex
+  players: PublicPlayer[]
   ownBoard: {
     fleet: PlacedShip[] | null
-    /** Shots the opponent has fired at you. */
+    /** Shots fired at you, by anyone. */
     incoming: Shot[]
   }
-  targetBoard: {
-    /** Shots you have fired at the opponent. */
-    shots: Shot[]
-    /** Opponent ships you have sunk. Every cell is one of your hits. */
-    sunk: PlacedShip[]
-  }
-  opponent: {
-    joined: boolean
-    ready: boolean
-  }
-  lastShot: { by: PlayerIndex; shot: Shot } | null
+  opponents: OpponentBoard[]
+  lastShot: Shot | null
   turn: number
   winner: PlayerIndex | null
   startedAt: number | null
   finishedAt: number | null
-  nextGameId: string | null
   stats: GameStats
 }
 
-/** The view plus what the API layer knows about the surrounding series. */
+export interface Invite {
+  player: PlayerIndex
+  joined: boolean
+  path: string
+}
+
 export interface GameResponse extends GameView {
-  series: SeriesTally
-  /** Path the opponent should open, only while they have not joined. */
-  invitePath: string | null
+  /** Links for the other seats; only the host gets these, only before Start. */
+  invites: Invite[]
+  canStart: boolean
 }

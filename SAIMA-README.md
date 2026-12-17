@@ -2,7 +2,7 @@
 
 Multiplayer Battleships (2–6 players, free-for-all) built on the provided two-player game, aimed at being fun for 7-year-olds and their friends.
 
-> Status: work in progress. Sections below describe the current state and are updated as features land.
+> Status: thin end-to-end slice working; polish in progress.
 
 ### How to run
 
@@ -20,7 +20,10 @@ npm run dev
 
 ### What I built
 
-- _Nothing yet. Planned thin slice: a 2–6 player game, created with a player count, each player on their own link, turn rotation that skips eliminated players, and a kid-friendly UI._
+- A 2–6 player free-for-all: the host creates a game and gets 6 links, friends open theirs, the host presses Start, and unopened links are dropped.
+- Server-authoritative engine: turn rotation that skips eliminated players, shared damage on every board, last fleet standing wins. Views only expose shots and sunk ships.
+- A kid-friendly UI: bright colours, sea-creature seats, short wording, one board per opponent.
+- Updated tests for the new rules (start/lobby, rotation, targeting, shared damage, elimination, no hidden-info leaks).
 
 ### Key decisions
 
@@ -31,7 +34,11 @@ See [DECISIONS.md](./DECISIONS.md). Highlights:
 
 ### Known limitations
 
-- None recorded yet; will list what I cut (e.g. rematch/series scoring for N players, dev "play all sides" page) once decided.
+- No rematch or series scores (cut for time; "Play a new game" creates a fresh game).
+- No mid-game joining; players who haven't opened their link before Start are dropped.
+- The old "play both sides" dev page is removed; test with several tabs or private windows.
+- Players cannot choose names; seats are fixed animals.
+- Not yet manually tested with 6 players in the browser.
 
 ### What I'd do next
 

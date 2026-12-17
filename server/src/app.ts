@@ -1,15 +1,15 @@
 import { randomBytes } from 'node:crypto'
-import type {
-  CreateGameResponse,
-  GameResponse,
-  RematchResponse,
-} from '@battleships/shared/api'
+import type { CreateGameResponse, GameResponse } from '@battleships/shared/api'
 import { GameError, type GameErrorCode } from '@battleships/shared/errors'
-import type { Placement, PlayerIndex } from '@battleships/shared/types'
+import {
+  MAX_PLAYERS,
+  type Placement,
+  type PlayerIndex,
+} from '@battleships/shared/types'
 import { Hono } from 'hono'
 import { HTTPException } from 'hono/http-exception'
 import { z } from 'zod'
-import { applyEvent, createGame, opponentOf } from './game/game'
+import { applyEvent, createGame } from './game/game'
 import type { GameState } from './game/types'
 import { viewFor } from './game/view'
 import type { Store } from './store'
@@ -31,7 +31,11 @@ const placeBody = z.object({
   ),
 })
 
-const fireBody = z.object({ row: z.int(), col: z.int() })
+const fireBody = z.object({
+  targetPlayer: z.int(),
+  row: z.int(),
+  col: z.int(),
+})
 
 export function gamePath(id: string, token: string): string {
   return `/g/${id}?p=${token}`
@@ -52,6 +56,11 @@ export function createApp({
   function authenticate(id: string, token: string | undefined) {
     const state = store.getGame(id)
     if (!state) throw new HTTPException(404, { message: 'No such game' })
+    if (token && state.closedTokens.includes(token)) {
+      throw new HTTPException(403, {
+        message: 'This game has already started',
+      })
+    }
     const player = state.players.findIndex((p) => p.token === token)
     if (player === -1) {
       throw new HTTPException(401, {
@@ -62,35 +71,49 @@ export function createApp({
   }
 
   function respond(state: GameState, player: PlayerIndex): GameResponse {
-    const opponent = state.players[opponentOf(player)]
+    const isHost = player === 0
+    const lobby = state.phase === 'waiting'
     return {
       ...viewFor(state, player, now()),
-      series: store.seriesTally(state.seriesId),
-      invitePath: opponent.joined ? null : gamePath(state.id, opponent.token),
+      invites:
+        isHost && lobby
+          ? state.players.flatMap((p, i) =>
+              i === 0
+                ? []
+                : [
+                    {
+                      player: i,
+                      joined: p.joined,
+                      path: gamePath(state.id, p.token),
+                    },
+                  ],
+            )
+          : [],
+      canStart:
+        isHost && lobby && state.players.filter((p) => p.joined).length >= 2,
     }
   }
 
   app.post('/api/games', (c) => {
     const t = now()
     const seriesId = newId()
-    const tokens: [string, string] = [newId(12), newId(12)]
+    // Every seat gets a link up front; the host starts once enough have joined.
+    const tokens = Array.from({ length: MAX_PLAYERS }, () => newId(12))
     const state = createGame({
       id: newId(),
       seriesId,
       gameNumber: 1,
       tokens,
-      startingPlayer: 0,
       now: t,
     })
     store.createSeries(seriesId, t)
     store.insertGame(state, t)
     const body: CreateGameResponse = {
       id: state.id,
-      players: [
-        { token: tokens[0], path: gamePath(state.id, tokens[0]) },
-        { token: tokens[1], path: gamePath(state.id, tokens[1]) },
-      ],
-      devPath: `/dev/${state.id}?a=${tokens[0]}&b=${tokens[1]}`,
+      players: tokens.map((token) => ({
+        token,
+        path: gamePath(state.id, token),
+      })),
     }
     return c.json(body, 201)
   })
@@ -98,11 +121,18 @@ export function createApp({
   // Opening your link is how you join, so this GET records the join.
   app.get('/api/games/:id', (c) => {
     let { state, player } = authenticate(c.req.param('id'), c.req.query('p'))
-    if (!state.players[player].joined) {
+    if (state.phase === 'waiting' && !state.players[player].joined) {
       state = applyEvent(state, { type: 'join', player }, now())
       store.saveGame(state, now())
     }
     return c.json(respond(state, player))
+  })
+
+  app.post('/api/games/:id/start', (c) => {
+    const { state, player } = authenticate(c.req.param('id'), c.req.query('p'))
+    const next = applyEvent(state, { type: 'start', player }, now())
+    store.saveGame(next, now())
+    return c.json(respond(next, player))
   })
 
   app.post('/api/games/:id/place', async (c) => {
@@ -116,46 +146,14 @@ export function createApp({
 
   app.post('/api/games/:id/fire', async (c) => {
     const { state, player } = authenticate(c.req.param('id'), c.req.query('p'))
-    const target = fireBody.parse(await c.req.json())
-    const next = applyEvent(state, { type: 'fire', player, target }, now())
+    const { targetPlayer, row, col } = fireBody.parse(await c.req.json())
+    const next = applyEvent(
+      state,
+      { type: 'fire', player, targetPlayer, target: { row, col } },
+      now(),
+    )
     store.saveGame(next, now())
     return c.json(respond(next, player))
-  })
-
-  // Both players share one rematch: whoever asks first creates it, the
-  // second request gets the same game back.
-  app.post('/api/games/:id/rematch', (c) => {
-    const { state, player } = authenticate(c.req.param('id'), c.req.query('p'))
-    if (state.phase !== 'finished') {
-      throw new HTTPException(409, { message: 'The game is still in progress' })
-    }
-    const token = state.players[player].token
-    if (state.nextGameId) {
-      const body: RematchResponse = {
-        id: state.nextGameId,
-        path: gamePath(state.nextGameId, token),
-      }
-      return c.json(body)
-    }
-    const t = now()
-    // The loser gets first shot in the next game.
-    const loser = state.winner === null ? 0 : opponentOf(state.winner)
-    let rematch = createGame({
-      id: newId(),
-      seriesId: state.seriesId,
-      gameNumber: store.nextGameNumber(state.seriesId),
-      tokens: [state.players[0].token, state.players[1].token],
-      startingPlayer: loser,
-      now: t,
-    })
-    rematch = applyEvent(rematch, { type: 'join', player }, t)
-    store.insertGame(rematch, t)
-    store.saveGame({ ...state, nextGameId: rematch.id }, t)
-    const body: RematchResponse = {
-      id: rematch.id,
-      path: gamePath(rematch.id, token),
-    }
-    return c.json(body, 201)
   })
 
   app.onError((err, c) => {
@@ -191,9 +189,12 @@ export function createApp({
 function statusFor(code: GameErrorCode): 400 | 409 {
   switch (code) {
     case 'out_of_bounds':
+    case 'invalid_target':
+    case 'not_enough_players':
     case 'overlap':
     case 'fleet_mismatch':
       return 400
+    case 'not_host':
     case 'not_your_turn':
     case 'wrong_phase':
     case 'already_shot':

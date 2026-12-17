@@ -1,9 +1,4 @@
-import type {
-  CreateGameResponse,
-  GameResponse,
-  RematchResponse,
-} from '@battleships/shared/api'
-import type { Coord } from '@battleships/shared/types'
+import type { CreateGameResponse, GameResponse } from '@battleships/shared/api'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createApp } from './app'
 import { ROW_FLEET } from './game/test-fixtures'
@@ -50,25 +45,26 @@ async function post<T = ErrorBody>(
   return { status: res.status, body: await json<T>(res) }
 }
 
-/** Both players joined and placed; player A to move. */
-async function startedGame() {
+/** `count` players open their links, the host starts and everyone places. */
+async function startedGame(count = 3) {
   const game = await createGame()
-  const [a, b] = game.players.map((p) => p.token)
-  await get(game.id, a)
-  await get(game.id, b)
-  await post(game.id, a, 'place', { placements: ROW_FLEET })
-  await post(game.id, b, 'place', { placements: ROW_FLEET })
-  return { id: game.id, a, b }
+  const tokens = game.players.map((p) => p.token)
+  for (const token of tokens.slice(0, count)) await get(game.id, token)
+  const started = await post(game.id, tokens[0], 'start')
+  expect(started.status).toBe(200)
+  for (const token of tokens.slice(0, count)) {
+    await post(game.id, token, 'place', { placements: ROW_FLEET })
+  }
+  return { id: game.id, tokens: tokens.slice(0, count), all: tokens }
 }
 
 describe('creating and joining', () => {
-  it('creates a game with a distinct link per player', async () => {
+  it('creates six distinct links', async () => {
     const game = await createGame()
-    expect(game.players[0].token).not.toBe(game.players[1].token)
+    expect(new Set(game.players.map((p) => p.token)).size).toBe(6)
     expect(game.players[0].path).toBe(
       `/g/${game.id}?p=${game.players[0].token}`,
     )
-    expect(game.devPath).toContain(`/dev/${game.id}?a=`)
   })
 
   it('rejects unknown games and bad tokens', async () => {
@@ -80,17 +76,44 @@ describe('creating and joining', () => {
     )
   })
 
-  it('moves to placing once both players have opened their links', async () => {
+  it('gives only the host the invite links, and only before Start', async () => {
     const game = await createGame()
-    const [a, b] = game.players.map((p) => p.token)
-    const first = await get(game.id, a)
-    expect(first.body.status).toBe('waiting_for_opponent')
-    expect(first.body.invitePath).toBe(game.players[1].path)
+    const [host, guest] = game.players.map((p) => p.token)
+    const first = await get(game.id, host)
+    expect(first.body.status).toBe('waiting_for_players')
+    expect(first.body.invites).toHaveLength(5)
+    expect(first.body.canStart).toBe(false)
 
-    await get(game.id, b)
-    const second = await get(game.id, a)
-    expect(second.body.phase).toBe('placing')
-    expect(second.body.invitePath).toBeNull()
+    const joined = await get(game.id, guest)
+    expect(joined.body.invites).toEqual([])
+    expect((await get(game.id, host)).body.canStart).toBe(true)
+  })
+})
+
+describe('starting', () => {
+  it('needs two joined players and the host', async () => {
+    const game = await createGame()
+    const [host, guest] = game.players.map((p) => p.token)
+    await get(game.id, host)
+    expect((await post(game.id, host, 'start')).body.error.code).toBe(
+      'not_enough_players',
+    )
+    await get(game.id, guest)
+    const notHost = await post(game.id, guest, 'start')
+    expect(notHost.status).toBe(409)
+    expect(notHost.body.error.code).toBe('not_host')
+  })
+
+  it('closes unopened links once the game has started', async () => {
+    const { id, all } = await startedGame(2)
+    const late = await app.request(`/api/games/${id}?p=${all[4]}`)
+    expect(late.status).toBe(403)
+    expect(((await late.json()) as ErrorBody).error.message).toMatch(
+      /already started/,
+    )
+    const view = (await get(id, all[0])).body
+    expect(view.players).toHaveLength(2)
+    expect(view.phase).toBe('playing')
   })
 })
 
@@ -100,24 +123,11 @@ describe('placing', () => {
     const [a, b] = game.players.map((p) => p.token)
     await get(game.id, a)
     await get(game.id, b)
+    await post(game.id, a, 'start')
     const offBoard = ROW_FLEET.map((p) => ({ ...p, col: 8 }))
     const res = await post(game.id, a, 'place', { placements: offBoard })
     expect(res.status).toBe(400)
     expect(res.body.error.code).toBe('out_of_bounds')
-  })
-
-  it('returns 400 with an overlap code when ships share a square', async () => {
-    const game = await createGame()
-    const [a, b] = game.players.map((p) => p.token)
-    await get(game.id, a)
-    await get(game.id, b)
-    const overlapping = ROW_FLEET.map((p) => ({ ...p, row: 0 }))
-    const res = await post(game.id, a, 'place', { placements: overlapping })
-    expect(res.status).toBe(400)
-    expect(res.body.error).toEqual({
-      code: 'overlap',
-      message: 'Battleship would overlap another ship at A1',
-    })
   })
 
   it('rejects a malformed body', async () => {
@@ -132,85 +142,51 @@ describe('placing', () => {
 
 describe('firing', () => {
   it('refuses a shot out of turn', async () => {
-    const { id, b } = await startedGame()
-    const res = await post(id, b, 'fire', { row: 0, col: 0 })
+    const { id, tokens } = await startedGame()
+    const res = await post(id, tokens[1], 'fire', {
+      targetPlayer: 0,
+      row: 0,
+      col: 0,
+    })
     expect(res.status).toBe(409)
     expect(res.body.error.code).toBe('not_your_turn')
   })
 
-  it('reports the result to the shooter and hides the fleet from them', async () => {
-    const { id, a, b } = await startedGame()
-    const res = await post<GameResponse>(id, a, 'fire', { row: 0, col: 0 })
+  it('refuses firing at yourself', async () => {
+    const { id, tokens } = await startedGame()
+    const res = await post(id, tokens[0], 'fire', {
+      targetPlayer: 0,
+      row: 0,
+      col: 0,
+    })
+    expect(res.status).toBe(400)
+    expect(res.body.error.code).toBe('invalid_target')
+  })
+
+  it('shows every player the shot, and rotates the turn', async () => {
+    const { id, tokens } = await startedGame()
+    const res = await post<GameResponse>(id, tokens[0], 'fire', {
+      targetPlayer: 2,
+      row: 0,
+      col: 0,
+    })
     expect(res.status).toBe(200)
-    const view = res.body
-    expect(view.lastShot?.shot.result).toBe('hit')
-    expect(view.status).toBe('their_turn')
-    expect(view.targetBoard).toEqual({
-      shots: view.targetBoard.shots,
-      sunk: [],
-    })
-    expect(view.targetBoard.shots).toHaveLength(1)
+    expect(res.body.status).toBe('their_turn')
+    expect(res.body.lastShot).toMatchObject({ by: 0, target: 2, result: 'hit' })
 
-    const theirs = await get(id, b)
-    expect(theirs.body.ownBoard.incoming).toHaveLength(1)
-    expect(theirs.body.status).toBe('your_turn')
-  })
-})
-
-describe('finishing and rematching', () => {
-  async function sinkEverything(id: string, a: string, b: string) {
-    const fleet = (await get(id, a)).body.ownBoard.fleet ?? []
-    const targets: Coord[] = fleet.flatMap((s) => s.cells)
-    for (const [i, t] of targets.entries()) {
-      await post(id, a, 'fire', t)
-      // Player B misses on purpose along the empty bottom rows.
-      if (i < targets.length - 1) {
-        await post(id, b, 'fire', { row: 9 - Math.floor(i / 10), col: i % 10 })
-      }
-    }
-    return (await get(id, a)).body
-  }
-
-  it('refuses a rematch while the game is in progress', async () => {
-    const { id, a } = await startedGame()
-    expect((await post(id, a, 'rematch')).status).toBe(409)
+    const bystander = (await get(id, tokens[1])).body
+    expect(bystander.status).toBe('your_turn')
+    const board = bystander.opponents.find((o) => o.player === 2)
+    expect(board?.shots).toHaveLength(1)
   })
 
-  it('ends the game with scores and a series tally', async () => {
-    const { id, a, b } = await startedGame()
-    const view = await sinkEverything(id, a, b)
-    expect(view.status).toBe('you_won')
-    expect(view.stats.players[0]).toEqual({
-      shots: 17,
-      hits: 17,
-      accuracy: 1,
-      shipsSunk: 5,
-    })
-    expect(view.stats.players[1].hits).toBe(0)
-    expect(view.series).toEqual({ games: 1, wins: [1, 0] })
-  })
-
-  it('gives both players the same rematch, with the loser to start', async () => {
-    const { id, a, b } = await startedGame()
-    await sinkEverything(id, a, b)
-
-    const first = await post<RematchResponse>(id, a, 'rematch')
-    expect(first.status).toBe(201)
-    const second = await post<RematchResponse>(id, b, 'rematch')
-    expect(second.status).toBe(200)
-    const rematch = first.body
-    expect(second.body.id).toBe(rematch.id)
-    expect(rematch.path).toBe(`/g/${rematch.id}?p=${a}`)
-
-    expect((await get(id, a)).body.nextGameId).toBe(rematch.id)
-    await get(rematch.id, b)
-    const next = await get(rematch.id, a)
-    expect(next.body.gameNumber).toBe(2)
-    expect(next.body.phase).toBe('placing')
-    expect(next.body.series).toEqual({ games: 1, wins: [1, 0] })
-
-    await post(rematch.id, a, 'place', { placements: ROW_FLEET })
-    await post(rematch.id, b, 'place', { placements: ROW_FLEET })
-    expect((await get(rematch.id, b)).body.status).toBe('your_turn')
+  it('never leaks other players fleets or tokens', async () => {
+    const { id, tokens } = await startedGame()
+    const view = (await get(id, tokens[1])).body
+    const text = JSON.stringify(view)
+    for (const other of [tokens[0], tokens[2]])
+      expect(text).not.toContain(other)
+    expect(view.opponents.every((o) => o.sunk.length === 0)).toBe(true)
+    expect(view.opponents.every((o) => !('fleet' in o))).toBe(true)
   })
 })

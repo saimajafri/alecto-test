@@ -1,21 +1,62 @@
 import type { GameResponse } from '@battleships/shared/api'
 import { CopyLink } from '../../components/copy-link'
-import { Banner, Panel } from '../../components/ui'
+import { Banner, Button, Panel } from '../../components/ui'
+import { playerName, seat } from '../../lib/format'
 
-export function WaitingScreen({ view }: { view: GameResponse }) {
+interface Props {
+  view: GameResponse
+  busy: boolean
+  onStart: () => void
+}
+
+export function WaitingScreen({ view, busy, onStart }: Props) {
+  const joined = view.players.filter((p) => p.joined).length
   return (
     <div className="flex flex-col gap-4">
-      <Banner>Waiting for your opponent to join…</Banner>
-      {view.invitePath && (
+      <Banner>
+        {view.isHost
+          ? `${joined} ${joined === 1 ? 'player is' : 'players are'} here. Press Start when your friends are in!`
+          : 'Waiting for the host to start the game…'}
+      </Banner>
+
+      <Panel>
+        <h2 className="mb-2 text-xl font-bold">Who's here</h2>
+        <ul className="flex flex-wrap gap-2">
+          {view.players.map((p) => (
+            <li
+              key={p.index}
+              className={`rounded-full px-4 py-2 text-lg font-bold ${seat(p.index).bg} ${p.joined ? '' : 'opacity-30'}`}
+            >
+              {playerName(p.index)}
+              {p.index === view.you ? ' (you)' : ''}
+            </li>
+          ))}
+        </ul>
+      </Panel>
+
+      {view.isHost && (
         <Panel>
-          <p className="mb-3 text-sm text-slate-600">
-            Send this link to your opponent. The game starts as soon as they
-            open it.
+          <p className="mb-3 text-slate-700">
+            Send each friend their own link. Links that nobody opens are dropped
+            when you press Start.
           </p>
-          <CopyLink
-            label="Opponent's link"
-            url={`${window.location.origin}${view.invitePath}`}
-          />
+          <div className="mb-4 flex flex-col gap-3">
+            {view.invites.map((invite) => (
+              <CopyLink
+                key={invite.player}
+                label={`${playerName(invite.player)}${invite.joined ? ' ✅ joined' : ''}`}
+                url={`${window.location.origin}${invite.path}`}
+              />
+            ))}
+          </div>
+          <Button onClick={onStart} disabled={!view.canStart || busy}>
+            Start the game! 🚀
+          </Button>
+          {!view.canStart && (
+            <p className="mt-2 text-sm text-slate-600">
+              You need at least 2 players to start.
+            </p>
+          )}
         </Panel>
       )}
     </div>

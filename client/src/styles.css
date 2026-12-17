@@ -1,17 +1,18 @@
 @import "tailwindcss";
 
 @theme {
-  --color-water: #dbeafe;
-  --color-water-hover: #bfdbfe;
-  --color-ship: #64748b;
-  --color-hit: #ef4444;
-  --color-sunk: #7f1d1d;
-  --color-miss: #94a3b8;
+  --color-water: #bae6fd;
+  --color-water-hover: #7dd3fc;
+  --color-ship: #475569;
+  --color-hit: #f97316;
+  --color-sunk: #be123c;
+  --color-miss: #0284c7;
   --color-preview: #86efac;
   --color-preview-bad: #fda4af;
-  --color-focus: #f59e0b;
+  --color-focus: #facc15;
 }
 
 body {
-  @apply bg-slate-50 text-slate-900 antialiased;
+  @apply min-h-screen bg-gradient-to-b from-sky-200 via-sky-100 to-cyan-50 text-slate-900 antialiased;
+  font-family: "Trebuchet MS", "Comic Sans MS", system-ui, sans-serif;
 }
