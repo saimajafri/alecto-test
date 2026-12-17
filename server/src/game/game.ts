@@ -42,6 +42,7 @@ export function createGame(params: CreateGameParams): GameState {
       fleet: null,
     })),
     closedTokens: [],
+    skips: [],
     shots: [],
     turnPlayer: 0,
     turn: 0,
@@ -158,6 +159,7 @@ function skip(state: GameState, player: PlayerIndex): GameState {
   if (state.phase !== 'playing' || state.turnPlayer !== player) {
     throw new GameError('wrong_phase', 'That player is not the one to move')
   }
+  state.skips = [...(state.skips ?? []), { player, turn: state.turn }]
   state.turnPlayer = nextAlive(state, player)
   state.turn += 1
   return state

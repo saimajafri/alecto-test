@@ -52,6 +52,8 @@ export function viewFor(
     },
     opponents,
     lastShot: state.shots.at(-1) ?? null,
+    // `?? []` keeps games saved before skips existed working.
+    skips: state.skips ?? [],
     turn: state.turn,
     winner: state.winner,
     startedAt: state.startedAt,

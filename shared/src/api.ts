@@ -67,6 +67,8 @@ export interface GameView {
   }
   opponents: OpponentBoard[]
   lastShot: Shot | null
+  /** Turns passed on because that player had left. */
+  skips: { player: PlayerIndex; turn: number }[]
   turn: number
   winner: PlayerIndex | null
   startedAt: number | null

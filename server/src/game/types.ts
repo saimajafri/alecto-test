@@ -14,6 +14,12 @@ export interface PlayerState {
   fleet: PlacedShip[] | null
 }
 
+export interface Skip {
+  player: PlayerIndex
+  /** The turn number that was skipped; unique per skip. */
+  turn: number
+}
+
 export interface GameState {
   version: 1
   id: string
@@ -25,6 +31,8 @@ export interface GameState {
   players: PlayerState[]
   /** Tokens of links that were never opened before the host started. */
   closedTokens: string[]
+  /** Turns passed on because the player had left, for everyone to be told. */
+  skips: Skip[]
   /** Every shot in the game, in order. */
   shots: Shot[]
   turnPlayer: PlayerIndex

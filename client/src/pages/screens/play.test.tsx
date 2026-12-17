@@ -32,6 +32,7 @@ function makeView(overrides: Partial<GameResponse> = {}): GameResponse {
       sunk: [],
     })),
     lastShot: null,
+    skips: [],
     turn: 0,
     winner: null,
     startedAt: 1,

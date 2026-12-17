@@ -262,6 +262,9 @@ describe('players who leave mid-game', () => {
     const view = (await get(id, tokens[0])).body
     expect(view.turnPlayer).toBe(2)
     expect(view.status).toBe('their_turn')
+    // Everyone is told, so each player's page can announce it.
+    expect(view.skips).toEqual([{ player: 1, turn: 1 }])
+    expect((await get(id, tokens[2])).body.skips).toEqual(view.skips)
   })
 
   it('lets them back in when they return', async () => {
